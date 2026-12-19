@@ -48,7 +48,8 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 
 ## Stack
 
-- **Frontend:** static `index.html`, `styles.css`, `app.js`, `masks.js` on GitHub Pages. No build step. `@supabase/supabase-js` v2.120.1 is vendored in `vendor/supabase.js`. Fonts (Manrope, Bodoni Moda, IBM Plex Mono, plus Instrument Serif only for the all-caps `DRAW A MATCH!` hero title), the logo, and the tiled triangle background texture are served locally. The site layout is uniformly scaled to 1.1×.
+- **Frontend:** static `index.html`, `styles.css`, `app.js`, `masks.js`, `activity-bridge.js` on GitHub Pages. No build step. `@supabase/supabase-js` v2.120.1 is vendored in `vendor/supabase.js`; the Discord Embedded App SDK v2.5.0 is vendored in `vendor/discord-embedded-app-sdk.js`. Fonts (Manrope, Bodoni Moda, IBM Plex Mono, plus Instrument Serif only for the all-caps `DRAW A MATCH!` hero title), the logo, and the tiled triangle background texture are served locally. The site layout is uniformly scaled to 1.1×.
+- **Discord Activity (optional):** the same site runs inside Discord via the Embedded App SDK. `activity-bridge.js` performs the handshake/OAuth and gets a Supabase session from the `discord-activity-token` Edge Function; the website remains anonymous-auth in a normal browser.
 - **Backend:** Supabase free tier — Postgres, anonymous auth, Row Level Security, RPC functions and Realtime.
 - **Config:** `config.js` holds the Supabase project URL and **publishable** key. That key is designed to be public; access control lives in RLS and RPCs. Never put the `service_role`/secret key or database password in this repo.
 
@@ -58,9 +59,11 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 index.html                         single-page app shell
 styles.css                         responsive UI
 app.js                             lobby, realtime, actions, dialogs
+activity-bridge.js                 Discord Activity handshake, OAuth and session bridge
 masks.js                           generated list of Absolver mask icons
-config.js                          public Supabase URL + publishable key
+config.js                          public Supabase URL + publishable key + public site URL + Discord client ID
 vendor/supabase.js                 Supabase JS client (vendored)
+vendor/discord-embedded-app-sdk.js Discord Embedded App SDK 2.5.0 (vendored, MIT)
 assets/fonts/                      local web fonts (Manrope, Instrument Serif, IBM Plex Mono, Bodoni Moda)
 assets/logo.png                    site brand mark (top bar)
 assets/favicon.png                 favicon badge using the brand mark
@@ -72,6 +75,8 @@ supabase/migrations/0003_lobby_chat.sql              chat table, RLS, send funct
 supabase/migrations/0004_smart_manual_pairing.sql    auto queue window, smart pairing options, host-only manual pairing
 supabase/migrations/0005_host_elo.sql                host-only hidden Elo lookup function
 supabase/migrations/0006_avatar_rooms_race.sql       profile mask avatar, room creation with first-to-X, room avatar lookup
+supabase/migrations/0007_discord_activity.sql        server-only Discord user ↔ Supabase user links for the Activity
+supabase/functions/discord-activity-token/index.ts   Edge Function: Discord OAuth code exchange + Supabase session bridge
 .nojekyll                          serve files as-is on GitHub Pages
 ```
 
@@ -79,11 +84,35 @@ supabase/migrations/0006_avatar_rooms_race.sql       profile mask avatar, room c
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql), [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql) and [`supabase/migrations/0006_avatar_rooms_race.sql`](supabase/migrations/0006_avatar_rooms_race.sql) the same way. (Migrations 0001–0005 are already applied to this project; 0006 adds mask avatars and room first-to-X creation. Run them in order for a fresh project.)
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql), [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql), [`supabase/migrations/0006_avatar_rooms_race.sql`](supabase/migrations/0006_avatar_rooms_race.sql) and [`supabase/migrations/0007_discord_activity.sql`](supabase/migrations/0007_discord_activity.sql) the same way. (Migrations 0001–0006 are already applied to this project; 0007 adds the server-only Discord Activity identity links. Run them in order for a fresh project.)
 4. Enable **Authentication → Providers → Anonymous sign-ins**.
 5. Put the project URL and **publishable key** into `config.js`.
 
 If you deploy your own copy with a different Supabase project, do those steps; no other backend is required.
+
+## Discord Activity setup
+
+The Match Draw website can also run as a Discord Activity (embedded iframe). Normal browser visits still use anonymous auth; Activity visits use Discord OAuth identity mapped to a Supabase user.
+
+1. **Database:** run [`supabase/migrations/0007_discord_activity.sql`](supabase/migrations/0007_discord_activity.sql) in SQL Editor. It creates the server-only `discord_activity_links` table.
+2. **Edge Function secrets:** in Supabase **Edge Functions → Secrets**, add `DISCORD_CLIENT_SECRET` (from Discord Developer Portal → OAuth2; regenerate if ever exposed). Optional: `DISCORD_CLIENT_ID` (defaults to the app client ID in the function; the public client ID also lives in `config.js`). The function needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; these are normally injected by Supabase, otherwise add the service-role key as a function secret. Never put the Discord client secret or Supabase service-role key in this repo.
+3. **Deploy the function:** `supabase functions deploy discord-activity-token --no-verify-jwt` (or create/deploy it from the Dashboard editor and turn off JWT verification). It must be named `discord-activity-token`, and the browser calls it as `/sb/functions/v1/discord-activity-token`.
+4. **Discord Developer Portal → your app:**
+   - **OAuth2:** add redirect `https://127.0.0.1` (required placeholder for the Activity SDK flow).
+   - **Activities → Settings:** enable Activities; check supported platforms (Web/Desktop first, mobile when tested).
+   - **Activities → URL Mappings** (order matters; shorter prefix `/` last):
+     | Prefix | Target |
+     |---|---|
+     | `/sb` | `wbkrtysorwsotuybnazx.supabase.co` |
+     | `/` | `charliedontcode.github.io/absolver-match-draw/` |
+     Targets have no `https://` or `wss://`. The `/sb` mapping proxies Supabase Auth/REST/Realtime and the Edge Function through Discord's Activity proxy. The root prefix `/` is fixed in the Root Mapping row; add `/sb` with **Add Another URL Mapping**.
+5. **Test:** unverified Activities only launch for the app owner, App Testers (up to 50; invite via Developer Portal, then testers accept the email and enable Application Test Mode with the App ID), and in servers with fewer than 25 members. Create a private test server under 25 members, enable Discord Developer Mode, join a voice channel and launch Match Draw from the Activity shelf / App Launcher. Public launch requires Discord app verification.
+6. **Deploy the site** to GitHub Pages (or the host in the `/` mapping) after changes. `config.js` must have `PUBLIC_SITE_URL` and `DISCORD_CLIENT_ID`.
+
+Notes:
+- The token endpoint disables Supabase JWT verification because it is called before a session exists; it validates the one-time Discord OAuth code and never exposes the client secret.
+- Discord's Activity proxy supports WebSockets (Supabase Realtime) but not WebRTC, so the browser-to-browser **Check connection** ping panel is replaced with a short note inside Discord; it remains available on the normal website.
+- The Activity URL keeps Discord's handshake query params while the user navigates rooms. Copied invite links use `PUBLIC_SITE_URL`, not the `discordsays.com` proxy origin.
 
 ## Connection check: what it measures
 

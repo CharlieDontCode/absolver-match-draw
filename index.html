@@ -19,6 +19,7 @@
     </button>
     <div class="topbar-session" id="topbarSession" hidden></div>
     <div class="topbar-right">
+      <button type="button" class="activity-view-btn" id="activityViewBtn" data-action="toggle-activity-view" hidden>Full site</button>
       <button type="button" class="sound-toggle" data-action="toggle-sound" data-sound-toggle aria-label="Mute match sound" title="Mute match sound" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path class="speaker" d="M4 9.5h3.4L12 5.5v13l-4.6-4H4z"/>
@@ -125,14 +126,14 @@
         <div class="lobby-grid">
           <div class="lobby-main">
             <div id="yourStation"></div>
-            <section class="card lobby-card">
+            <section class="card lobby-card floor-card">
               <div class="card-head">
                 <h2>On the floor</h2>
                 <span class="count-pill" id="activeCount">0</span>
               </div>
               <div id="activeMatches"></div>
             </section>
-            <section class="card lobby-card">
+            <section class="card lobby-card players-card">
               <div class="card-head">
                 <h2>Players</h2>
                 <span class="card-sub" id="playersSummary"></span>
@@ -380,6 +381,7 @@
 </div>
 
 <script src="config.js"></script>
+<script src="activity-bridge.js"></script>
 <script src="masks.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="app.js"></script>

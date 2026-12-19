@@ -54,6 +54,10 @@
     user: null,
     profile: null,
     profileRequired: false,
+    activityCompact: true,
+    isActivity: false,
+    activityUser: null,
+    profile: null,
     route: 'boot',
     pendingAction: null,
     lobbyId: null,
@@ -210,6 +214,11 @@
     if (!s) return '?';
     return s.charAt(0).toUpperCase();
   }
+  function activityDisplayName(u) {
+    var raw = u && (u.display_name || u.global_name || u.username);
+    raw = String(raw || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    return raw || 'Player';
+  }
   var AVATAR_COLORS = [
     ['#8d4c3c', '#fff6ef'], ['#3e7365', '#f1fbf7'], ['#46618e', '#f2f6fc'], ['#8a6a32', '#fff9ef'],
     ['#76508e', '#faf4ff'], ['#6c716c', '#f8f8f6'], ['#9a4d58', '#fff5f6'], ['#506b44', '#f6fbf2']
@@ -265,17 +274,40 @@
   }
   function formatPct(wins, played) { return played ? Math.round((wins / played) * 100) + '%' : '0%'; }
 
+  function publicSiteBase() {
+    var pub = cfg.PUBLIC_SITE_URL || (location.origin + location.pathname);
+    return String(pub).replace(/\/+$/, '') + '/';
+  }
   function inviteUrl(code) {
-    return location.origin + location.pathname + '?join=' + encodeURIComponent(code);
+    return publicSiteBase() + '?join=' + encodeURIComponent(code);
   }
   function claimUrl(code) {
-    return location.origin + location.pathname + '?claim=' + encodeURIComponent(code);
+    return publicSiteBase() + '?claim=' + encodeURIComponent(code);
+  }
+  function activityUrl(extraQuery) {
+    var p = new URLSearchParams(window.MATCH_DRAW_ACTIVITY_PARAMS || '');
+    p.delete('join');
+    p.delete('claim');
+    if (extraQuery) {
+      new URLSearchParams(extraQuery.replace(/^\?/, '')).forEach(function (v, k) { p.append(k, v); });
+    }
+    var q = p.toString();
+    return location.pathname + (q ? '?' + q : '');
   }
   function clearUrl() {
-    try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
+    try {
+      if (window.MATCH_DRAW_ACTIVITY_ACTIVE) history.replaceState(null, '', activityUrl(''));
+      else history.replaceState(null, '', location.pathname);
+    } catch (e) { /* ignore */ }
   }
   function setJoinUrl(code) {
-    try { history.replaceState(null, '', location.pathname + '?join=' + encodeURIComponent(code)); } catch (e) { /* ignore */ }
+    try {
+      if (window.MATCH_DRAW_ACTIVITY_ACTIVE) {
+        history.replaceState(null, '', activityUrl('?join=' + encodeURIComponent(code)));
+      } else {
+        history.replaceState(null, '', location.pathname + '?join=' + encodeURIComponent(code));
+      }
+    } catch (e) { /* ignore */ }
   }
 
   /* ---------------------------------------------------------------- dialogs */
@@ -387,7 +419,7 @@
     $('#profileIntro').textContent = required
       ? 'Choose the name other players will see. You can pick a mask and add a Steam friend code now or later.'
       : 'Your name is used in new rooms. Pick an Absolver mask, and add a friend code your opponent can copy in a match.';
-    $('#profileName').value = p ? p.display_name : '';
+    $('#profileName').value = p ? p.display_name : (!required && !state.activityUser ? '' : (state.isActivity && state.activityUser ? activityDisplayName(state.activityUser) : ''));
     $('#profileFriend').value = p && p.friend_code ? p.friend_code : '';
     state.profileMaskDraft = p && maskById(p.avatar) ? p.avatar : '';
     buildMaskGrid();
@@ -579,25 +611,53 @@
     }
     return false;
   }
+  function applyActivityView() {
+    var on = !!state.isActivity;
+    document.body.classList.toggle('is-activity', on);
+    document.body.classList.toggle('is-activity-compact', on && !!state.activityCompact);
+    var btn = $('#activityViewBtn');
+    if (btn) {
+      btn.hidden = !on;
+      btn.textContent = state.activityCompact ? 'Full site' : 'Compact view';
+      btn.title = state.activityCompact ? 'Show the full Match Draw site' : 'Return to the compact Activity view';
+    }
+  }
   async function boot() {
     if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_KEY) {
       showBootError('Supabase configuration is missing. Check config.js.');
       return;
     }
     try {
-      state.client = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, {
+      var activity = window.MATCH_DRAW_ACTIVITY_READY ? await window.MATCH_DRAW_ACTIVITY_READY : { active: false };
+      var isActivity = !!(activity && activity.active);
+      if (isActivity) {
+        state.isActivity = true;
+        state.activityUser = activity.discordUser || null;
+        window.MATCH_DRAW_ACTIVITY_ACTIVE = true;
+      }
+      applyActivityView();
+      var supabaseUrl = isActivity && activity.supabaseUrl ? activity.supabaseUrl : cfg.SUPABASE_URL;
+      state.client = window.supabase.createClient(supabaseUrl, cfg.SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
       });
-      var sessionRes = await state.client.auth.getSession();
-      if (sessionRes.error) throw sessionRes.error;
-      var session = sessionRes.data.session;
-      if (!session) {
-        var signRes = await state.client.auth.signInAnonymously();
-        if (signRes.error) {
-          var hint = /anonymous/i.test(signRes.error.message || '') ? ' Enable anonymous sign-ins in Supabase: Authentication → Providers → Anonymous sign-ins.' : '';
-          throw new Error(formatError(signRes.error) + hint);
+      var session;
+      if (isActivity) {
+        var verifyRes = await state.client.auth.verifyOtp({ token_hash: activity.tokenHash, type: 'magiclink' });
+        if (verifyRes.error) throw verifyRes.error;
+        session = verifyRes.data.session;
+        if (!session) throw new Error('Discord sign-in did not return a session.');
+      } else {
+        var sessionRes = await state.client.auth.getSession();
+        if (sessionRes.error) throw sessionRes.error;
+        session = sessionRes.data.session;
+        if (!session) {
+          var signRes = await state.client.auth.signInAnonymously();
+          if (signRes.error) {
+            var hint = /anonymous/i.test(signRes.error.message || '') ? ' Enable anonymous sign-ins in Supabase: Authentication → Providers → Anonymous sign-ins.' : '';
+            throw new Error(formatError(signRes.error) + hint);
+          }
+          session = signRes.data.session;
         }
-        session = signRes.data.session;
       }
       state.user = session.user;
       await loadProfile();
@@ -1820,6 +1880,10 @@
   function pingPanelHtml() {
     var m = state.myMatch;
     if (!m) return '';
+    if (state.isActivity) {
+      return '<span class="field-label">Connection check</span>' +
+        '<p class="ping-help">Direct browser-to-browser checks aren’t available inside Discord Activities. You can still play, submit scores and confirm results normally.</p>';
+    }
     var p = state.ping, res = state.pingResult;
     var html = '<span class="field-label">Connection check</span>';
     if (p && p.matchId === m.id && (p.status === 'connecting' || p.status === 'measuring')) {
@@ -2314,6 +2378,11 @@
     switch (action) {
       case 'open-profile':
         openProfileDialog({ required: false });
+        return;
+      case 'toggle-activity-view':
+        if (!state.isActivity) return;
+        state.activityCompact = !state.activityCompact;
+        applyActivityView();
         return;
       case 'start-ping':
         startConnectionCheck();
