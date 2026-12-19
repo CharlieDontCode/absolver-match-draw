@@ -1,0 +1,609 @@
+{
+  "source": "https://absolver.wiki.fextralife.com/Armor",
+  "note": "Mask icons extracted from the Absolver Wiki (Fextralife) for this unofficial fan project. Absolver is © Sloclap / Devolver Digital.",
+  "count": 86,
+  "masks": [
+    {
+      "id": "red-essence-mask",
+      "name": "Red Essence Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/red-essence-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/c/c8/T_Pictos_PS4Set_Mask.png"
+    },
+    {
+      "id": "labyrinth-prospect-mask",
+      "name": "Labyrinth Prospect Mask",
+      "rarity": "Mythical (Unique)",
+      "file": "assets/masks/labyrinth-prospect-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/96/T_Pictos_M_PreorderSet_Mask_01.png"
+    },
+    {
+      "id": "prospect-mask",
+      "name": "Prospect Mask",
+      "rarity": "Ordinary",
+      "file": "assets/masks/prospect-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/4d/T_Pictos_M_NeutralSet_Mask_01.png"
+    },
+    {
+      "id": "shabu-guard-mask",
+      "name": "Shabu Guard Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/shabu-guard-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/6/61/T_Pictos_ShabuSet_Mask.png"
+    },
+    {
+      "id": "tear-chief-mask",
+      "name": "Tear Chief Mask",
+      "rarity": "Unusual",
+      "file": "assets/masks/tear-chief-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/9f/T_Pictos_BarbarianSet_Mask_01.png"
+    },
+    {
+      "id": "terra-cotta-mask",
+      "name": "Terra Cotta Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/terra-cotta-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/2/2a/T_Pictos_M_TerraCotta_01.png"
+    },
+    {
+      "id": "folded-eyes-mask",
+      "name": "Folded Eyes Mask",
+      "rarity": "Exceptional (Unique)",
+      "file": "assets/masks/folded-eyes-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/55/T_Pictos_YangyinSet_Mask.png"
+    },
+    {
+      "id": "wild-stag-mask",
+      "name": "Wild Stag Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/wild-stag-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/7/78/T_Pictos_Mask_Terracotta.png"
+    },
+    {
+      "id": "forest-spike-mask",
+      "name": "Forest Spike Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/forest-spike-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e5/T_Pictos_PaintedWood_Feather_Mask.png"
+    },
+    {
+      "id": "newforest-mask",
+      "name": "Newforest Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/newforest-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/3/3e/T_Pictos_Mask_Wood_01.png"
+    },
+    {
+      "id": "golden-one-mask",
+      "name": "Golden One Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/golden-one-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/a/ab/T_Pictos_Metal_Mask.png"
+    },
+    {
+      "id": "all-seeing-mask",
+      "name": "All-seeing Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/all-seeing-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/99/T_Pictos_Mask_MagicEye_01.png"
+    },
+    {
+      "id": "kuretz-mask",
+      "name": "Kuretz Mask",
+      "rarity": "Exceptional (Unique)",
+      "file": "assets/masks/kuretz-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f1/T_Pictos_M_Kuretz_Mask.png"
+    },
+    {
+      "id": "hive-bone-mask",
+      "name": "Hive Bone Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/hive-bone-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/0b/T_Pictos_Mask_PolishBone_01.png"
+    },
+    {
+      "id": "hand-of-marek",
+      "name": "Hand of Marek",
+      "rarity": "Mythical",
+      "file": "assets/masks/hand-of-marek.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/a/aa/T_Pictos_Mask_Bronze_01.png"
+    },
+    {
+      "id": "placid-mask",
+      "name": "Placid Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/placid-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/d/dd/T_Pictos_Mask_Stone.png"
+    },
+    {
+      "id": "silan-mask",
+      "name": "Silan Mask",
+      "rarity": "Mythical (Unique)",
+      "file": "assets/masks/silan-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/b/bd/T_Pictos_SilanSet_Mask.png"
+    },
+    {
+      "id": "oratian-time-mask",
+      "name": "Oratian Time Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/oratian-time-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/ff/T_Pictos_PsilopogSet_Mask.png"
+    },
+    {
+      "id": "orate-keeper-mask",
+      "name": "Orate Keeper Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/orate-keeper-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/6/6a/T_Pictos_PriestSet_Mask.png"
+    },
+    {
+      "id": "simeon-mask",
+      "name": "Simeon Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/simeon-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/43/T_Pictos_RisrynSet_Mask.png"
+    },
+    {
+      "id": "motherland-mask",
+      "name": "Motherland Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/motherland-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e7/T_Pictos_MaskWood_02.png"
+    },
+    {
+      "id": "sand-tribe-mask",
+      "name": "Sand Tribe Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/sand-tribe-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/9b/T_Pictos_MaskWood_01.png"
+    },
+    {
+      "id": "mask-of-talem",
+      "name": "Mask of Talem",
+      "rarity": "Exceptional",
+      "file": "assets/masks/mask-of-talem.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f6/T_Pictos_Talem_Mask.png"
+    },
+    {
+      "id": "barapha-mask",
+      "name": "Barapha Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/barapha-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/0e/T_Pictos_BaraphaSet_mask_01.png"
+    },
+    {
+      "id": "lost-prospect-mask",
+      "name": "Lost Prospect Mask",
+      "rarity": "Mythical (Unique)",
+      "file": "assets/masks/lost-prospect-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/a/a0/T_Pictos_Lostprospect_Mask.png"
+    },
+    {
+      "id": "forest-dweller-mask",
+      "name": "Forest Dweller Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/forest-dweller-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f6/T_Pictos_DreamerSet_Mask.png"
+    },
+    {
+      "id": "metal-teeth-mask",
+      "name": "Metal Teeth Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/metal-teeth-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/5d/T_Pictos_M_MetalTeeth_01.png"
+    },
+    {
+      "id": "silly-face-mask",
+      "name": "Silly Face Mask",
+      "rarity": "Mythical (Unique)",
+      "file": "assets/masks/silly-face-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/ea/T_Pictos_M_SillyFace_01.png"
+    },
+    {
+      "id": "upside-down-mask",
+      "name": "Upside Down Mask",
+      "rarity": "Rare",
+      "file": "assets/masks/upside-down-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/8/86/T_Pictos_M_UpsideDown_01.png"
+    },
+    {
+      "id": "elohim-mask",
+      "name": "Elohim Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/elohim-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/7/74/T_Pictos_M_TalosSet_Mask.png"
+    },
+    {
+      "id": "rengkok-mask",
+      "name": "Rengkok Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/rengkok-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/b/bd/T_Pictos_M_RuinerSet_Mask.png"
+    },
+    {
+      "id": "cartel-mask",
+      "name": "Cartel Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/cartel-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/1/1c/T_Pictos_M_MRBSet_Mask.png"
+    },
+    {
+      "id": "rooster-mask",
+      "name": "Rooster Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/rooster-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/96/T_Pictos_M_HotlineMiamiSet_Mask.png"
+    },
+    {
+      "id": "bullet-kin-mask",
+      "name": "Bullet Kin Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/bullet-kin-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/1/18/T_Pictos_M_EnterTheGungeonSet.png"
+    },
+    {
+      "id": "oratian-operative-mask",
+      "name": "Oratian Operative Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/oratian-operative-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e5/Oratian_operative_mask.png"
+    },
+    {
+      "id": "ice-mask",
+      "name": "Ice Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/ice-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/3/34/T_Pictos_W_RisrynSet_02_Mask_01.png"
+    },
+    {
+      "id": "bird-doctor-mask",
+      "name": "Bird Doctor Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/bird-doctor-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/45/T_Pictos_M_FeatherSet_mask_01.png"
+    },
+    {
+      "id": "mask-o-lantern",
+      "name": "Mask-o-Lantern",
+      "rarity": "Mythical",
+      "file": "assets/masks/mask-o-lantern.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f7/Cal_Mask-o-Lantern_Mask.png"
+    },
+    {
+      "id": "night-owl-mask",
+      "name": "Night Owl Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/night-owl-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f7/Cal_NightOwl_Mask.png"
+    },
+    {
+      "id": "dead-inside-mask",
+      "name": "Dead Inside Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/dead-inside-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/4a/Cal_DeadInside_Mask.png"
+    },
+    {
+      "id": "devil-mask",
+      "name": "Devil Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/devil-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/0e/Cal_Devil_Mask.png"
+    },
+    {
+      "id": "candles-mask",
+      "name": "Candles Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/candles-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/8/88/T_Pictos_M_WaxSet_Mask_01.png"
+    },
+    {
+      "id": "anleks-eye-mask",
+      "name": "Anlek's Eye Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/anleks-eye-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/0c/T_Pictos_M_AnlekPaladinSet_Mask_01.png"
+    },
+    {
+      "id": "thorns-mask",
+      "name": "Thorns Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/thorns-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e4/T_Pictos_M_LomantisSet_Mask_01.png"
+    },
+    {
+      "id": "sea-guardian-mask",
+      "name": "Sea Guardian Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/sea-guardian-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/53/T_Pictos_M_TunaGuardSet_Mask_01.png"
+    },
+    {
+      "id": "toddler-mask",
+      "name": "Toddler Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/toddler-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e2/T_Pictos_LittleFellowSet_Mask.png"
+    },
+    {
+      "id": "kalos-mask",
+      "name": "Kalos Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/kalos-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/5d/T_Pictos_M_KaleidoscopeSet_Mask.png"
+    },
+    {
+      "id": "older-risryn-mask",
+      "name": "Older Risryn Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/older-risryn-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/d/d9/T_Pictos_M_RisrynOriginalSet_Mask_01.png"
+    },
+    {
+      "id": "ripa-warrior-mask",
+      "name": "Ripa Warrior Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/ripa-warrior-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/40/T_M_Pictos_RipaOrientSet_Mask.png"
+    },
+    {
+      "id": "forest-dancer-mask",
+      "name": "Forest Dancer Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/forest-dancer-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/c/cb/T_M_Pictos_M_ForestDancer_Mask_01.png"
+    },
+    {
+      "id": "deep-sea-mask",
+      "name": "Deep Sea Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/deep-sea-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/0c/T_Pictos_M_DeepSeaSet_Mask_01.png"
+    },
+    {
+      "id": "baroque-eye-mask",
+      "name": "Baroque Eye Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/baroque-eye-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/5e/T_Pictos_M_BaroqueEyeSet_Mask.png"
+    },
+    {
+      "id": "roots-mask",
+      "name": "Roots Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/roots-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f7/T_Pictos_M_RootsSet_Mask.png"
+    },
+    {
+      "id": "mirror-mask",
+      "name": "Mirror Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/mirror-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/5f/T_Pictos_M_MirrorSet_Mask.png"
+    },
+    {
+      "id": "infinity-reflection-mask",
+      "name": "Infinity Reflection Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/infinity-reflection-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/b/b9/T_Pictos_M_FoggySet_Mask_01.png"
+    },
+    {
+      "id": "metal-roar-mask",
+      "name": "Metal Roar Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/metal-roar-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/2/2f/T_Pictos_M_LionSet_Mask_01.png"
+    },
+    {
+      "id": "fools-mask",
+      "name": "Fool's Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/fools-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/54/T_Pictos_FoolSet_Mask.png"
+    },
+    {
+      "id": "horned-beast-mask",
+      "name": "Horned Beast Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/horned-beast-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/a/aa/T_Pictos_M_UringAsuraSet_Mask_01.png"
+    },
+    {
+      "id": "wise-witness-mask",
+      "name": "Wise Witness Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/wise-witness-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e6/T_Pictos_WiseSet_Mask_01.png"
+    },
+    {
+      "id": "tear-prisoner-mask",
+      "name": "Tear Prisoner Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/tear-prisoner-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/06/T_Pictos_M_ShaolinSet_Mask_01.png"
+    },
+    {
+      "id": "hypnosis-mask",
+      "name": "Hypnosis Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/hypnosis-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/6/61/T_Pictos_M_HypnosisSet_Mask.png"
+    },
+    {
+      "id": "ethnic-mask",
+      "name": "Ethnic Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/ethnic-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/9d/T_Pictos_M_EthnicSet_Mask.png"
+    },
+    {
+      "id": "beetle-mask",
+      "name": "Beetle Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/beetle-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/07/T_Pictos_M_BeetleSet_Mask.png"
+    },
+    {
+      "id": "tarylia-mask",
+      "name": "Tarylia Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/tarylia-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/1/1a/T_Pictos_LyreSet_Mask.png"
+    },
+    {
+      "id": "pinurol-mask",
+      "name": "Pinurol Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/pinurol-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/d/dd/T_Pictos_M_TribalSet_Mask.png"
+    },
+    {
+      "id": "pinurak-mask",
+      "name": "Pinurak Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/pinurak-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e8/T_Pictos_W_TribalSet_Mask.png"
+    },
+    {
+      "id": "forest-shaman-mask",
+      "name": "Forest Shaman Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/forest-shaman-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/c/c0/T_Pictos_ForestDwellerSet_Mask.png"
+    },
+    {
+      "id": "ripan-assassin-mask",
+      "name": "Ripan Assassin Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/ripan-assassin-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/c/cd/Highresscreenshot00001_copie_%285%29.png"
+    },
+    {
+      "id": "adalian-carpenter-mask",
+      "name": "Adalian Carpenter Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/adalian-carpenter-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/f1/T_pictos_m_carpenterset_mask_01.png"
+    },
+    {
+      "id": "essence-prospector-mask",
+      "name": "Essence Prospector Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/essence-prospector-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/1/18/Highresscreenshot00006_%288%29.png"
+    },
+    {
+      "id": "guide-scholar-mask",
+      "name": "Guide Scholar Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/guide-scholar-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/50/Highresscreenshot00002_copie_%282%29.png"
+    },
+    {
+      "id": "guide-witness-mask",
+      "name": "Guide Witness Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/guide-witness-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/8/87/T_pictos_m_guidewiseset_mask_01.png"
+    },
+    {
+      "id": "forest-healer-mask",
+      "name": "Forest Healer Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/forest-healer-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/7/78/Highresscreenshot00005_copie_%283%29.png"
+    },
+    {
+      "id": "tear-tyrant-mask",
+      "name": "Tear Tyrant Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/tear-tyrant-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/45/T_pictos_m_tearset_03_mask_01.png"
+    },
+    {
+      "id": "corrupted-scholar-mask",
+      "name": "Corrupted Scholar Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/corrupted-scholar-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/8/8c/Highresscreenshot00003_copie_%285%29.png"
+    },
+    {
+      "id": "corrupted-tearan-mask",
+      "name": "Corrupted Tearan Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/corrupted-tearan-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/ea/Highresscreenshot00001_copie_%289%29.png"
+    },
+    {
+      "id": "fountain-mask",
+      "name": "Fountain Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/fountain-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/a/a0/T_pictos_fountainset_mask.png"
+    },
+    {
+      "id": "live-drops-mask",
+      "name": "Live Drops Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/live-drops-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/4/4c/T_pictos_spiderset_mask.png"
+    },
+    {
+      "id": "adal-chimney-mask",
+      "name": "Adal Chimney Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/adal-chimney-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/8/88/T_pictos_fireplaceset_mask.png"
+    },
+    {
+      "id": "moodswing-mask",
+      "name": "Moodswing Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/moodswing-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/2/26/T_pictos_m_expressionset_mask_01.png"
+    },
+    {
+      "id": "molten-essence-mask",
+      "name": "Molten Essence Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/molten-essence-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/0/0c/T_pictos_m_flowingessencemask_01.png"
+    },
+    {
+      "id": "uring-guard-mask",
+      "name": "Uring Guard Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/uring-guard-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/f/fe/T_pictos_m_oratiansamouraiset_mask_01.png"
+    },
+    {
+      "id": "guide-lieutenant-mask",
+      "name": "Guide Lieutenant Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/guide-lieutenant-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/6/69/T_pictos_m_pinkalienset_mask_01.png"
+    },
+    {
+      "id": "uring-heathen-mask",
+      "name": "Uring Heathen Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/uring-heathen-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/5/55/T_m_pictos_sirplateset_mask_01.png"
+    },
+    {
+      "id": "uring-idolator-mask",
+      "name": "Uring Idolator Mask",
+      "rarity": "Mythical",
+      "file": "assets/masks/uring-idolator-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/e/e0/T_pictos_thousandmaskset_mask_01.png"
+    },
+    {
+      "id": "mountain-warrior-mask",
+      "name": "Mountain Warrior Mask",
+      "rarity": "Exceptional",
+      "file": "assets/masks/mountain-warrior-mask.png",
+      "source": "https://static0.fextralifeimages.com/file/absolver/9/98/T_pictos_tailorset_mask_01.png"
+    }
+  ]
+}

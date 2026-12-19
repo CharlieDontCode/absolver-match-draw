@@ -5,15 +5,16 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 **Live site:** [charliedontcode.github.io/absolver-match-draw](https://charliedontcode.github.io/absolver-match-draw/)  
 **Repository:** [github.com/CharlieDontCode/absolver-match-draw](https://github.com/CharlieDontCode/absolver-match-draw)
 
-> Unofficial fan-made community tool. Not affiliated with or endorsed by Sloclap or Devolver Digital. No game assets are redistributed.
+> Unofficial fan-made community tool. Not affiliated with or endorsed by Sloclap or Devolver Digital. Absolver is © Sloclap / Devolver Digital. Mask icons were extracted from the Absolver Wiki (Fextralife) for profile pictures; see Credits.
 
 ---
 
 ## What it does
 
-- **Create or join a session** with a 6-character code or invite link.
-- **Duplicate names get numbered automatically** — if `Alex` is already in the lobby, the next `Alex` joins as `Alex (1)`, then `Alex (2)`, and so on. This applies to players joining by code and to seats the host adds by invite.
-- **Persistent local player profile** — display name and optional Steam friend code (saved to your browser identity; no email or password).
+- **Create or join a room** with a 6-character code or invite link. When creating, choose the room's **First to** target (1–10 wins, default 3); scoring rules and host result checks follow that room's target.
+- **Duplicate names get numbered automatically** — if `Alex` is already in the room, the next `Alex` joins as `Alex (1)`, then `Alex (2)`, and so on. This applies to players joining by code and to seats the host adds by invite.
+- **Persistent local player profile** — display name, optional Steam friend code, and an optional **Absolver mask avatar** from the built-in mask picker (86 masks with search). Profiles are saved to your browser identity; no email or password. Mask choices persist once migration `0006_avatar_rooms_race.sql` is applied.
+- **Status module & match alert:** your status card includes a queue clock: a large pairing countdown when automatic pairing is running, and **Waiting for a match** with an animated diamond loader while queued. When a match is found, a bottom-right **You got a match!** popup appears and a soft ping plays; the speaker toggle in the top bar or popup mutes/unmutes it (saved in localStorage).
 - **Two matchmaking modes** (host switch):
   - **Manual** — players press **Ready**; the host selects two Ready players (including themselves) and presses **Pair selected**. There is no random draw.
   - **Automatic queue** — Ready players collect for a 12-second window (host can press **Pair now** to run immediately), then the smart pairing engine pairs everyone it can.
@@ -26,7 +27,7 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 - **Host controls:** switch mode, pair Ready players, run Pair now / adjust smart-pairing toggles, add a named invite seat with a claim code/link, move players to the Breakroom and back, remove players, make another player host, void matches (with an optional reason), end the session.
 - **Your match panel:** opponent name, opponent's Steam friend code (only shown to the matched opponent while the match is active), score entry.
 - **Connection check:** a **Check connection** button in the match panel runs a small WebRTC data-channel ping directly between the two matched browsers and shows average / min–max latency and jitter for both players. See caveats below.
-- **Two-player score confirmation:** both players submit their own and the opponent's score. Matching entries confirm the match; different entries become **Score mismatch** so both can correct and resubmit. First to 3 (valid winning scores: 3–0, 3–1, 3–2).
+- **Two-player score confirmation:** both players submit their own and the opponent's score. Matching entries confirm the match; different entries become **Score mismatch** so both can correct and resubmit. The room's **First to X** target sets the valid scores (winner has exactly X, opponent fewer than X; default 3).
 - **Host result confirmation / override:** the host can click **Set result** (active match), **Confirm result** (score mismatch), or **Edit** (confirmed match in history) to enter or alter the final score. This resolves disputes, finalizes a match early, or corrects a confirmed score; standings recalculate immediately and the result is marked as confirmed by the host.
 - **Voluntary breakroom:** any player can press **Take a break** to move themselves to the Breakroom and **I’m back** to return. The host can also move players to the Breakroom or bring them back.
 - **History & standings:** current session standings, session history in the lobby, and past-session history from the home screen with match detail dialogs. Hosts can download a session CSV.
@@ -47,7 +48,7 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 
 ## Stack
 
-- **Frontend:** static `index.html`, `styles.css`, `app.js` on GitHub Pages. No build step. `@supabase/supabase-js` v2.120.1 is vendored in `vendor/supabase.js`. Fonts (Manrope, Bodoni Moda, IBM Plex Mono) are served locally.
+- **Frontend:** static `index.html`, `styles.css`, `app.js`, `masks.js` on GitHub Pages. No build step. `@supabase/supabase-js` v2.120.1 is vendored in `vendor/supabase.js`. Fonts (Manrope, Bodoni Moda, IBM Plex Mono, plus Instrument Serif only for the all-caps `DRAW A MATCH!` hero title), the logo, and the tiled triangle background texture are served locally. The site layout is uniformly scaled to 1.1×.
 - **Backend:** Supabase free tier — Postgres, anonymous auth, Row Level Security, RPC functions and Realtime.
 - **Config:** `config.js` holds the Supabase project URL and **publishable** key. That key is designed to be public; access control lives in RLS and RPCs. Never put the `service_role`/secret key or database password in this repo.
 
@@ -57,14 +58,20 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 index.html                         single-page app shell
 styles.css                         responsive UI
 app.js                             lobby, realtime, actions, dialogs
+masks.js                           generated list of Absolver mask icons
 config.js                          public Supabase URL + publishable key
 vendor/supabase.js                 Supabase JS client (vendored)
-assets/fonts/                      local web fonts
+assets/fonts/                      local web fonts (Manrope, Instrument Serif, IBM Plex Mono, Bodoni Moda)
+assets/logo.png                    site brand mark (top bar)
+assets/favicon.png                 favicon badge using the brand mark
+assets/masks/                      mask icons extracted from the Absolver Wiki (Fextralife) + manifest.json
+assets/pattern-triangles.webp      faint tiled site/hero texture
 supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
 supabase/migrations/0002_names_and_host_results.sql  numbered names, host result override, soft contact close
 supabase/migrations/0003_lobby_chat.sql              chat table, RLS, send function, realtime publication
 supabase/migrations/0004_smart_manual_pairing.sql    auto queue window, smart pairing options, host-only manual pairing
 supabase/migrations/0005_host_elo.sql                host-only hidden Elo lookup function
+supabase/migrations/0006_avatar_rooms_race.sql       profile mask avatar, room creation with first-to-X, room avatar lookup
 .nojekyll                          serve files as-is on GitHub Pages
 ```
 
@@ -72,7 +79,7 @@ supabase/migrations/0005_host_elo.sql                host-only hidden Elo lookup
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql) and [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql) the same way. (All five are already applied to this project; run them in order for a fresh project.)
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql), [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql) and [`supabase/migrations/0006_avatar_rooms_race.sql`](supabase/migrations/0006_avatar_rooms_race.sql) the same way. (Migrations 0001–0005 are already applied to this project; 0006 adds mask avatars and room first-to-X creation. Run them in order for a fresh project.)
 4. Enable **Authentication → Providers → Anonymous sign-ins**.
 5. Put the project URL and **publishable key** into `config.js`.
 
@@ -92,7 +99,7 @@ If you deploy your own copy with a different Supabase project, do those steps; n
   - Host-only actions verify `sessions.host_id = auth.uid()`.
   - Ready / break / leave check the caller's own seat.
   - Only the two players in a match can submit its score.
-  - A match completes only when both players' submitted scores agree, unless the session host confirms or alters the result through `api_host_set_result` (validated against the same first-to-3 rule).
+  - A match completes only when both players' submitted scores agree, unless the session host confirms or alters the result through `api_host_set_result` (validated against the room's `sessions.race_to` first-to-X target).
   - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. The lookup returns nothing once the match closes. Friend codes are never broadcast or shown in history.
 - Pairing uses row locks on the session row, so simultaneous Ready presses, ticks or host pair clicks cannot double-pair players.
 - Manual pairing is host-only and requires both selected seat IDs; the old random-draw path was removed from `api_draw_match`. Automatic pairing runs only through the smart engine (`api_auto_tick` after the 12-second deadline, or host-only `api_pair_ready_now`); the queue deadline is stored in `sessions.auto_pair_at` so every client sees the same countdown.
@@ -107,8 +114,8 @@ If you deploy your own copy with a different Supabase project, do those steps; n
 
 | Table | Purpose |
 |---|---|
-| `profiles` | Private per-user display name + friend code. |
-| `sessions` | Live/ended lobby: code, name, host, mode, first-to target, pair-window options (`prefer_new_opponents`, `balance_elo`, `pair_window_seconds`, `auto_pair_at`). |
+| `profiles` | Private per-user display name, friend code and optional mask `avatar` id. |
+| `sessions` | Live/ended room: code, name, host, mode, first-to target (default 3), pair-window options (`prefer_new_opponents`, `balance_elo`, `pair_window_seconds`, `auto_pair_at`). |
 | `session_players` | Seats in a lobby: state (`pool`, `ready`, `break`, `matched`, `invited`, `left`, `removed`), invite code, ready timestamp. |
 | `matches` | Match records: players, status (`active`, `disputed`, `completed`, `voided`), final score, winner, void fields, and `confirmed_by` / `confirmed_at` when a host sets or alters the result. |
 | `match_submissions` | Each player's private score entry while a match is active. |
@@ -140,6 +147,9 @@ Anonymous auth is scoped to the origin, so `localhost:8769` and the live GitHub 
 ## Credits
 
 - Built for **Absolver** — © Sloclap / Devolver Digital.
-- Original single-file `match_draw.html` rules (first to 3, session records) adapted into this lobby; manual pairing is now host-selected, and automatic pairing uses rematch-aware hidden-Elo matching.
+- Original single-file `match_draw.html` rules (first to 3, session records) adapted into this room-based lobby; rooms can choose first to 1–10, manual pairing is now host-selected, and automatic pairing uses rematch-aware hidden-Elo matching.
 - Backend by [Supabase](https://supabase.com/); client library `@supabase/supabase-js` 2.120.1 (MIT).
-- Typefaces: Manrope, Bodoni Moda, IBM Plex Mono (SIL Open Font License).
+- Typefaces: Manrope, Bodoni Moda, Instrument Serif (hero title only), IBM Plex Mono (SIL Open Font License).
+- Site logo mark supplied by the project owner (`assets/logo.png`; favicon derived from it).
+- Mask icons extracted from the [Absolver Wiki Armor/Masks list](https://absolver.wiki.fextralife.com/Armor) (Fextralife) for use as profile pictures in this unofficial fan project. Absolver is © Sloclap / Devolver Digital.
+- Site visual direction inspired by [absolvergame.com](https://www.absolvergame.com/); footer icon strip links the Absolver Academy Discord (`https://discord.gg/tJBX997H5K`).

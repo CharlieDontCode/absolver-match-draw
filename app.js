@@ -8,6 +8,10 @@
   var cfg = window.MATCH_DRAW_CONFIG || {};
   var ACTIVE_KEY = 'matchdraw.activeSession';
   var PROFILE_KEY = 'matchdraw.profile';
+  var SOUND_KEY = 'matchdraw.soundMuted';
+  var MASKS = Array.isArray(window.ABSOLVER_MASKS) ? window.ABSOLVER_MASKS : [];
+  var MASK_BY_ID = {};
+  MASKS.forEach(function (m) { if (m && m.id) MASK_BY_ID[m.id] = m; });
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -32,6 +36,18 @@
     e.cause = err;
     return e;
   }
+  function isMissingFunction(err) {
+    var raw = (err && err.cause) || err || {};
+    var code = raw.code || '';
+    var msg = [raw.message, raw.details, raw.hint, err && err.message].filter(Boolean).join(' ');
+    return code === 'PGRST202' || code === '42883' || /could not find the function|function .* does not exist/i.test(msg);
+  }
+  function isMissingColumn(err) {
+    var raw = (err && err.cause) || err || {};
+    var code = raw.code || '';
+    var msg = [raw.message, raw.details, raw.hint, err && err.message].filter(Boolean).join(' ');
+    return code === '42703' || /column .* does not exist/i.test(msg);
+  }
 
   var state = {
     client: null,
@@ -41,6 +57,8 @@
     route: 'boot',
     pendingAction: null,
     lobbyId: null,
+    avatars: {},
+    avatarsUnavailable: false,
     session: null,
     players: [],
     matches: [],
@@ -77,6 +95,10 @@
     matchLookup: new Map(),
     confirmResolve: null,
     resultMatchId: null,
+    profileMaskDraft: '',
+    soundMuted: store.get(SOUND_KEY) === '1',
+    audioCtx: null,
+    matchPopupTimer: null,
     toastTimer: null,
     booted: false
   };
@@ -105,6 +127,84 @@
       navigator.clipboard.writeText(value).then(function () { toast(okMessage || 'Copied.'); }).catch(fallback);
     } else fallback();
   }
+  function updateSoundToggles() {
+    $$('[data-sound-toggle]').forEach(function (btn) {
+      var muted = !!state.soundMuted;
+      btn.classList.toggle('is-muted', muted);
+      btn.setAttribute('aria-pressed', String(muted));
+      var label = muted ? 'Unmute match sound' : 'Mute match sound';
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    });
+  }
+  function getAudioContext() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!state.audioCtx) {
+      try { state.audioCtx = new AC(); } catch (e) { return null; }
+    }
+    return state.audioCtx;
+  }
+  function unlockAudio() {
+    var ctx = getAudioContext();
+    if (!ctx) return;
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* ignore */ }
+  }
+  function playMatchPing(force) {
+    if (state.soundMuted && !force) return;
+    var ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      if (ctx.state === 'suspended') ctx.resume();
+      var t0 = ctx.currentTime + 0.02;
+      var notes = [[659.25, 0, 0.2], [987.77, 0.11, 0.18], [1318.51, 0.22, 0.36]];
+      notes.forEach(function (n) {
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n[0], t0 + n[1]);
+        gain.gain.setValueAtTime(0.0001, t0 + n[1]);
+        gain.gain.exponentialRampToValueAtTime(0.17, t0 + n[1] + 0.016);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0 + n[1]);
+        osc.stop(t0 + n[1] + n[2] + 0.03);
+      });
+    } catch (e) { /* audio is optional */ }
+  }
+  function toggleSound() {
+    state.soundMuted = !state.soundMuted;
+    store.set(SOUND_KEY, state.soundMuted ? '1' : '0');
+    updateSoundToggles();
+    if (state.soundMuted) {
+      toast('Match sound muted.');
+    } else {
+      playMatchPing(true);
+      toast('Match sound on.');
+    }
+  }
+  function hideMatchPopup() {
+    if (state.matchPopupTimer) {
+      window.clearTimeout(state.matchPopupTimer);
+      state.matchPopupTimer = null;
+    }
+    var el = $('#matchPopup');
+    if (!el) return;
+    el.classList.remove('is-visible');
+    el.hidden = true;
+  }
+  function showMatchPopup(oppName) {
+    var el = $('#matchPopup');
+    if (!el) return;
+    var sub = $('#matchPopupSub');
+    if (sub) sub.textContent = oppName ? 'You’ve been paired against ' + oppName + '. Check your match.' : 'Your match is ready.';
+    el.hidden = false;
+    el.classList.remove('is-visible');
+    void el.offsetWidth;
+    el.classList.add('is-visible');
+    if (state.matchPopupTimer) window.clearTimeout(state.matchPopupTimer);
+    state.matchPopupTimer = window.setTimeout(hideMatchPopup, 16000);
+  }
   function initials(name) {
     var s = String(name || '').trim();
     if (!s) return '?';
@@ -120,8 +220,32 @@
     var pair = AVATAR_COLORS[h % AVATAR_COLORS.length];
     return 'background:' + pair[0] + ';color:' + pair[1];
   }
-  function avatarHtml(name, cls) {
+  function maskById(id) {
+    return id ? (MASK_BY_ID[id] || null) : null;
+  }
+  function avatarFor(userId) {
+    if (!userId) return null;
+    if (state.user && userId === state.user.id && state.profile) return state.profile.avatar || null;
+    return (state.avatars && state.avatars[userId]) || null;
+  }
+  function avatarHtml(name, cls, avatarId) {
+    var m = maskById(avatarId);
+    if (m) {
+      return '<span class="avatar avatar--mask ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(m.file) + '" alt="" loading="lazy"></span>';
+    }
     return '<span class="avatar ' + (cls || '') + '" style="' + avatarStyle(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>';
+  }
+  function setAvatarEl(el, name, avatarId, cls) {
+    if (!el) return;
+    var m = maskById(avatarId);
+    el.className = 'avatar' + (cls ? ' ' + cls : '') + (m ? ' avatar--mask' : '');
+    if (m) {
+      el.innerHTML = '<img src="' + esc(m.file) + '" alt="">';
+      el.removeAttribute('style');
+    } else {
+      el.textContent = initials(name);
+      el.setAttribute('style', avatarStyle(name));
+    }
   }
   function fmtDate(iso) {
     if (!iso) return '—';
@@ -234,9 +358,13 @@
     return res.data;
   }
   async function loadProfile() {
-    var res = await state.client.from('profiles').select('id,display_name,friend_code').eq('id', state.user.id).maybeSingle();
+    var res = await state.client.from('profiles').select('id,display_name,friend_code,avatar').eq('id', state.user.id).maybeSingle();
+    if (res.error && isMissingColumn(res.error)) {
+      res = await state.client.from('profiles').select('id,display_name,friend_code').eq('id', state.user.id).maybeSingle();
+    }
     if (res.error) throw normalizeError(res.error);
     state.profile = res.data || null;
+    if (state.profile && typeof state.profile.avatar === 'undefined') state.profile.avatar = null;
     if (state.profile) store.set(PROFILE_KEY, JSON.stringify(state.profile)); else store.remove(PROFILE_KEY);
     updateProfileChrome();
   }
@@ -244,7 +372,7 @@
     var p = state.profile;
     var name = p ? p.display_name : 'Set name';
     var av = $('#profileAvatar'), txt = $('#profileBtnText'), btn = $('#profileBtn');
-    if (av) { av.textContent = initials(name); av.setAttribute('style', avatarStyle(name)); }
+    if (av) setAvatarEl(av, p ? p.display_name : '', p ? p.avatar : null);
     if (txt) txt.textContent = name;
     if (btn) btn.setAttribute('aria-label', p ? 'Open profile for ' + p.display_name : 'Set up your player name');
   }
@@ -257,10 +385,16 @@
     $('#profileKicker').textContent = required ? 'First step' : 'Player profile';
     $('#profileTitle').textContent = required ? 'Pick your player name' : 'Your player card';
     $('#profileIntro').textContent = required
-      ? 'Choose the name other players will see. You can add a Steam friend code now or later.'
-      : 'Your name is used in new sessions. Your friend code is shown only to a matched opponent.';
+      ? 'Choose the name other players will see. You can pick a mask and add a Steam friend code now or later.'
+      : 'Your name is used in new rooms. Pick an Absolver mask, and add a friend code your opponent can copy in a match.';
     $('#profileName').value = p ? p.display_name : '';
     $('#profileFriend').value = p && p.friend_code ? p.friend_code : '';
+    state.profileMaskDraft = p && maskById(p.avatar) ? p.avatar : '';
+    buildMaskGrid();
+    var search = $('#maskSearch');
+    if (search) search.value = '';
+    filterMaskGrid('');
+    syncMaskPicker();
     $('#profileError').hidden = true;
     $('#profileError').textContent = '';
     $('#profileCloseX').hidden = required;
@@ -268,6 +402,61 @@
     $('#profileSaveBtn').textContent = required ? 'Save and continue' : 'Save profile';
     showDialog('profileDialog');
     window.setTimeout(function () { $('#profileName').focus(); }, 40);
+  }
+  function buildMaskGrid() {
+    var grid = $('#maskGrid');
+    if (!grid || grid.dataset.built === '1') return;
+    if (!MASKS.length) {
+      grid.innerHTML = '<p class="mask-empty">Mask icons aren’t available right now.</p>';
+      grid.dataset.built = '1';
+      return;
+    }
+    grid.innerHTML = MASKS.map(function (m) {
+      var meta = (m.name + ' ' + (m.rarity || '')).toLowerCase();
+      return '<button type="button" class="mask-tile" role="option" aria-selected="false" data-action="pick-mask" data-mask-id="' + esc(m.id) + '" data-mask-search="' + esc(meta) + '" title="' + esc(m.name + (m.rarity ? ' · ' + m.rarity : '')) + '" aria-label="' + esc(m.name) + '">' +
+        '<img src="' + esc(m.file) + '" alt="" loading="lazy"></button>';
+    }).join('');
+    grid.dataset.built = '1';
+  }
+  function filterMaskGrid(query) {
+    var grid = $('#maskGrid');
+    if (!grid) return;
+    query = String(query || '').trim().toLowerCase();
+    var existing = grid.querySelector('.mask-empty--search');
+    if (existing) existing.remove();
+    var shown = 0;
+    $$('.mask-tile', grid).forEach(function (tile) {
+      var hit = !query || (tile.dataset.maskSearch || '').indexOf(query) >= 0;
+      tile.hidden = !hit;
+      if (hit) shown++;
+    });
+    if (query && MASKS.length && !shown) {
+      var p = document.createElement('p');
+      p.className = 'mask-empty mask-empty--search';
+      p.textContent = 'No masks match “' + query + '”.';
+      grid.appendChild(p);
+    }
+  }
+  function syncMaskPicker() {
+    var p = state.profile || {};
+    var m = maskById(state.profileMaskDraft);
+    if (!m) state.profileMaskDraft = '';
+    var input = $('#profileName');
+    var liveName = (input && input.value.trim()) || p.display_name || '';
+    setAvatarEl($('#profileMaskPreview'), liveName, m ? m.id : null, 'avatar--xl');
+    var nameEl = $('#profileMaskName'), noteEl = $('#profileMaskNote');
+    if (nameEl) nameEl.textContent = m ? m.name : 'Initial';
+    if (noteEl) noteEl.textContent = m ? ((m.rarity || 'Absolver mask') + ' · Shown beside your name in rooms.') : 'Choose an Absolver mask or keep your initial.';
+    var initBtn = $('#maskInitialBtn');
+    if (initBtn) {
+      initBtn.classList.toggle('is-selected', !m);
+      initBtn.setAttribute('aria-pressed', String(!m));
+    }
+    $$('#maskGrid .mask-tile').forEach(function (tile) {
+      var on = !!m && tile.dataset.maskId === m.id;
+      tile.classList.toggle('is-selected', on);
+      tile.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
   }
   function hideProfileError() { var e = $('#profileError'); e.hidden = true; e.textContent = ''; }
   async function saveProfileFromForm() {
@@ -281,13 +470,23 @@
     var oldText = btn.textContent;
     btn.textContent = 'Saving…';
     try {
-      var data = await rpc('api_save_profile', { p_display_name: name, p_friend_code: code || null });
+      var draftAvatar = maskById(state.profileMaskDraft) ? state.profileMaskDraft : null;
+      var data, missingV2 = false;
+      try {
+        data = await rpc('api_save_profile_v2', { p_display_name: name, p_friend_code: code || null, p_avatar: draftAvatar });
+      } catch (e) {
+        if (!isMissingFunction(e)) throw e;
+        missingV2 = true;
+        data = await rpc('api_save_profile', { p_display_name: name, p_friend_code: code || null });
+        data = Object.assign({}, data, { avatar: draftAvatar });
+      }
       state.profile = data;
       store.set(PROFILE_KEY, JSON.stringify(data));
       state.profileRequired = false;
       updateProfileChrome();
       closeDialog('profileDialog');
-      toast('Profile saved.', 'good');
+      if (missingV2 && draftAvatar) toast('Profile saved. Run migration 0006 to store mask icons in your profile.');
+      else toast('Profile saved.', 'good');
       if (state.pendingAction) {
         var ok = await consumePendingAction();
         if (ok) return;
@@ -460,7 +659,7 @@
       var friend = state.profile.friend_code ? 'Friend code saved' : 'No friend code yet';
       strip.hidden = false;
       strip.innerHTML = '<div class="profile-strip-inner">' +
-        avatarHtml(state.profile.display_name, 'avatar--lg') +
+        avatarHtml(state.profile.display_name, 'avatar--lg', state.profile.avatar) +
         '<div class="profile-strip-main"><strong>' + esc(state.profile.display_name) + '</strong>' +
         '<span class="profile-strip-meta">' + esc(friend) + ' · All-time ' + rec.wins + '–' + rec.losses +
         (rec.played ? ' (' + formatPct(rec.wins, rec.played) + ')' : '') + '</span></div>' +
@@ -485,10 +684,10 @@
         ' <span class="code-tag">' + esc(s.code) + '</span>' +
         ' <span class="status-chip sm ' + (live ? 'st-active' : 'st-completed') + '">' + (live ? 'Live' : 'Ended') + '</span>' +
         (s.host_id === uid ? ' <span class="badge badge-host">Host</span>' : '') + '</div>' +
-        '<div class="recent-meta">' + fmtDate(s.created_at) + ' · You ' + rec.wins + '–' + rec.losses +
+        '<div class="recent-meta">' + fmtDate(s.created_at) + ' · First to ' + (s.race_to || 3) + ' · You ' + rec.wins + '–' + rec.losses +
         (rec.played ? ' · ' + formatPct(rec.wins, rec.played) + ' win rate' : '') + '</div></div>' +
         '<div class="recent-actions">' +
-        (live ? '<button type="button" class="btn btn-primary btn-sm" data-action="home-rejoin" data-code="' + esc(s.code) + '">Open lobby</button>' : '') +
+        (live ? '<button type="button" class="btn btn-primary btn-sm" data-action="home-rejoin" data-code="' + esc(s.code) + '">Open room</button>' : '') +
         '<button type="button" class="btn btn-outline btn-sm" data-action="home-history" data-session-id="' + esc(s.id) + '">History</button></div></div>';
     }).join('');
   }
@@ -578,11 +777,13 @@
     cleanupPing(true);
     stopRealtime();
     stopPoll();
+    hideMatchPopup();
     store.remove(ACTIVE_KEY);
     state.lobbyId = null;
     state.lobbyLoaded = false;
     state.session = null;
     state.players = [];
+    state.avatars = {};
     state.matches = [];
     state.submissions = [];
     state.mySeat = null;
@@ -614,10 +815,12 @@
   async function enterLobby(sessionId) {
     stopRealtime();
     stopPoll();
+    hideMatchPopup();
     state.lobbyId = sessionId;
     state.lobbyLoaded = false;
     state.session = null;
     state.players = [];
+    state.avatars = {};
     state.matches = [];
     state.submissions = [];
     state.mySeat = null;
@@ -676,10 +879,10 @@
       if (state.lobbyId !== sid) {
         result = false;
       } else if (!sres.data) {
-        loseLobby('This session is no longer available.');
+        loseLobby('This room is no longer available.');
         result = false;
       } else if (sres.data.status === 'ended') {
-        loseLobby('This session has ended.', '');
+        loseLobby('This room has ended.', '');
         result = false;
       } else {
         var sess = sres.data;
@@ -691,9 +894,9 @@
         });
         if (!mySeat) {
           var mine = players.find(function (p) { return p.user_id === state.user.id; });
-          if (mine && mine.state === 'left') loseLobby('You left this session.', '');
-          else if (mine && mine.state === 'removed') loseLobby('You were removed from this session.', 'error');
-          else loseLobby('You are no longer seated in this session.', 'error');
+          if (mine && mine.state === 'left') loseLobby('You left this room.', '');
+          else if (mine && mine.state === 'removed') loseLobby('You were removed from this room.', 'error');
+          else loseLobby('You are no longer seated in this room.', 'error');
           result = false;
         } else {
           var myMatch = matches.find(function (m) {
@@ -716,7 +919,13 @@
           var ratingsPromise = sess.host_id === state.user.id
             ? rpc('api_host_get_ratings', { p_session_id: sid }).catch(function () { return []; })
             : Promise.resolve([]);
-          var extras = await Promise.all([subsPromise, contactPromise, ratingsPromise]);
+          var avatarsPromise = state.avatarsUnavailable
+            ? Promise.resolve({})
+            : rpc('api_get_room_avatars', { p_session_id: sid }).catch(function (e) {
+              if (isMissingFunction(e)) state.avatarsUnavailable = true;
+              return {};
+            });
+          var extras = await Promise.all([subsPromise, contactPromise, ratingsPromise, avatarsPromise]);
           if (state.lobbyId !== sid) {
             result = false;
           } else {
@@ -726,6 +935,7 @@
             state.matches = matches;
             state.chatMessages = chatMessages;
             state.submissions = extras[0];
+            state.avatars = extras[3] && typeof extras[3] === 'object' && !Array.isArray(extras[3]) ? extras[3] : {};
             state.mySeat = mySeat;
             state.myMatch = myMatch;
             state.contact = extras[1];
@@ -754,11 +964,13 @@
             if (!opts.initial) {
               if (myMatch) {
                 if (!prevMatch || prevMatch.id !== myMatch.id) {
-                  toast('Match found vs ' + opponentName(myMatch), 'good');
+                  showMatchPopup(opponentName(myMatch));
+                  playMatchPing();
                 } else if (prevMatch.status !== myMatch.status && myMatch.status === 'disputed') {
                   toast('Opponent submitted a different score. Check both entries.', 'error');
                 }
               } else if (prevMatch) {
+                hideMatchPopup();
                 var oldMatch = matches.find(function (m) { return m.id === prevMatch.id; });
                 if (oldMatch && oldMatch.status === 'completed') {
                   var iWon = oldMatch.winner_user_id === state.user.id;
@@ -778,7 +990,7 @@
       }
     } catch (e) {
       if (opts.initial) {
-        loseLobby('Couldn’t load this lobby: ' + formatError(e), 'error');
+        loseLobby('Couldn’t load this room: ' + formatError(e), 'error');
       } else {
         console.warn('Lobby refresh failed', e);
       }
@@ -866,10 +1078,12 @@
     }
     var s = state.session;
     host.hidden = false;
+    var target = 'First to ' + (s.race_to || 3);
     host.innerHTML =
       '<div class="session-title-wrap">' +
         '<span class="session-title" title="' + esc(s.name) + '">' + esc(s.name) + '</span>' +
-        '<span class="session-code" title="Session code">' + esc(s.code) + '</span>' +
+        '<span class="session-code" title="Room code">' + esc(s.code) + '</span>' +
+        '<span class="target-pill">' + esc(target) + '</span>' +
         '<button type="button" class="icon-chip" data-action="copy-code">Copy code</button>' +
         '<button type="button" class="icon-chip" data-action="copy-link">Copy link</button>' +
       '</div>' +
@@ -892,9 +1106,73 @@
     if (ms <= 0) return 'Pairing now…';
     return 'Pairing in ' + Math.max(1, Math.ceil(ms / 1000)) + 's · ' + readyCount + ' ready';
   }
+  function autoClockModel() {
+    var s = state.session, seat = state.mySeat;
+    var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
+    if (!s) return { mode: 'idle', kicker: 'Pairing', note: 'Waiting for a match', sub: 'Ready up to join', secs: null, pct: 0 };
+    if (s.matchmaking_mode !== 'auto') {
+      var notReady = seat && seat.state !== 'ready';
+      return {
+        mode: 'manual', kicker: 'Manual pairing',
+        note: notReady ? (seat && seat.state === 'break' ? 'On a break' : 'Not in queue') : 'Waiting for the host',
+        sub: notReady ? 'Press Ready when you are' : readyCount + ' ready',
+        secs: null, pct: 0
+      };
+    }
+    if (!seat || seat.state !== 'ready') {
+      var onBreak = seat && seat.state === 'break', matched = seat && seat.state === 'matched';
+      return {
+        mode: 'idle', kicker: 'Auto queue',
+        note: matched ? 'In a match' : (onBreak ? 'On a break' : 'Not in queue'),
+        sub: matched ? 'Finish your match first' : 'Ready up to join the queue',
+        secs: null, pct: 0
+      };
+    }
+    if (readyCount < 2 || !s.auto_pair_at) {
+      return { mode: 'waiting', kicker: 'Queued', note: 'Waiting for a match', sub: readyCount < 2 ? readyCount + ' / 2 ready' : readyCount + ' ready', secs: null, pct: 0 };
+    }
+    var ms = new Date(s.auto_pair_at).getTime() - Date.now();
+    if (ms <= 0) {
+      return { mode: 'now', kicker: 'Queued', note: 'Pairing now…', sub: readyCount + ' ready', secs: 0, pct: 100 };
+    }
+    var windowMs = 12000;
+    var secs = Math.max(1, Math.ceil(ms / 1000));
+    return {
+      mode: 'countdown', kicker: 'Next pairing', note: 'Waiting for a match', sub: readyCount + ' ready',
+      secs: secs, pct: Math.max(0, Math.min(100, (ms / windowMs) * 100))
+    };
+  }
+  function stationClockHtml() {
+    return '<div class="station-clock station-clock--idle" id="stationClock" role="timer" aria-live="off" aria-label="Pairing status">' +
+      '<span class="station-clock-kicker">Queued</span>' +
+      '<div class="station-clock-display">' +
+        '<span class="station-idle-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="42" height="42"><path d="M20 4 34.5 20 20 36 5.5 20Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 12 27.5 20 20 28 12.5 20Z" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".65"/></svg></span>' +
+        '<div class="diamond-loader" aria-hidden="true"><i></i><i></i><i></i></div>' +
+        '<span class="station-clock-num"></span><span class="station-clock-unit">secs</span>' +
+      '</div>' +
+      '<span class="station-clock-track" aria-hidden="true"><span class="station-clock-bar"></span></span>' +
+      '<strong class="station-clock-note">Waiting for a match</strong>' +
+      '<span class="station-clock-sub">Ready up to join</span>' +
+    '</div>';
+  }
+  function updateStationClock() {
+    var el = $('#stationClock');
+    if (!el || !state.session) return;
+    var m = autoClockModel();
+    var urgent = m.mode === 'countdown' && m.secs <= 3;
+    el.className = 'station-clock station-clock--' + m.mode + (urgent ? ' is-urgent' : '');
+    var k = $('.station-clock-kicker', el); if (k) k.textContent = m.kicker;
+    var num = $('.station-clock-num', el); if (num) num.textContent = m.mode === 'countdown' ? String(m.secs) : '';
+    var unit = $('.station-clock-unit', el); if (unit) unit.textContent = m.mode === 'countdown' ? (m.secs === 1 ? 'sec' : 'secs') : '';
+    var bar = $('.station-clock-bar', el); if (bar) bar.style.width = (m.mode === 'countdown' ? m.pct.toFixed(1) : (m.mode === 'now' ? '100' : '0')) + '%';
+    var note = $('.station-clock-note', el); if (note) note.textContent = m.note;
+    var sub = $('.station-clock-sub', el); if (sub) sub.textContent = m.sub;
+    el.setAttribute('aria-label', [m.kicker, m.mode === 'countdown' ? m.secs + ' seconds' : m.note, m.sub].join(' · '));
+  }
   function updateAutoCountdowns() {
     var label = autoCountdownLabel();
     $$('[data-auto-countdown]').forEach(function (el) { el.textContent = label; });
+    updateStationClock();
   }
   function maybeAutoTick() {
     var s = state.session;
@@ -959,7 +1237,7 @@
         '<div class="host-actions">' +
           '<button type="button" class="btn btn-olight btn-sm" data-action="open-invite">+ Add player</button>' +
           modeButtons +
-          '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="end-session">End session</button>' +
+          '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="end-session">End room</button>' +
         '</div>' +
       '</div>' + optionsRow + '</section>';
   }
@@ -1000,12 +1278,17 @@
         '<button type="button" class="btn btn-ghost" data-action="set-break" data-break="1">Take a break</button>';
     }
     return '<section class="card lobby-card station-card station-card--' + esc(s) + '">' +
-      '<div class="station-head"><div><p class="eyebrow-small">Your status</p><h2>' + title + '</h2></div>' +
-      '<span class="status-chip st-' + esc(s) + '">' + esc(seatStatusLabel(s)) + '</span></div>' +
-      '<p class="station-copy">' + copy + '</p>' +
-      '<div class="station-actions">' + actions + '</div>' +
-      '<div class="station-foot">' + friendInlineHtml() +
-        (isHost() ? '' : '<button type="button" class="btn-textlike" data-action="leave-session">Leave session</button>') +
+      '<div class="station-layout">' +
+        '<div class="station-main">' +
+          '<div class="station-head"><div><p class="eyebrow-small">Your status</p><h2>' + title + '</h2></div>' +
+          '<span class="status-chip st-' + esc(s) + '">' + esc(seatStatusLabel(s)) + '</span></div>' +
+          '<p class="station-copy">' + copy + '</p>' +
+          '<div class="station-actions">' + actions + '</div>' +
+          '<div class="station-foot">' + friendInlineHtml() +
+            (isHost() ? '' : '<button type="button" class="btn-textlike" data-action="leave-session">Leave room</button>') +
+          '</div>' +
+        '</div>' +
+        stationClockHtml() +
       '</div></section>';
   }
   function currentScoreDraft(m, sub) {
@@ -1073,9 +1356,13 @@
       scoreHtml = renderScoreForm(m, sub, false);
     }
 
+    var raceTo = state.session.race_to || 3;
     return '<section class="card lobby-card match-focus' + (disputed ? ' is-disputed' : '') + '">' +
-      '<div class="match-head"><div><p class="eyebrow-small">Your match</p><h2>You <span class="vs-small">vs</span> ' + esc(oppName) + '</h2></div>' +
-      '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span></div>' +
+      '<div class="match-head"><div><p class="eyebrow-small">Your match</p>' +
+        '<div class="match-title-row">' + avatarHtml(oppName, '', avatarFor(opponentUserId(m))) +
+        '<h2>You <span class="vs-small">vs</span> ' + esc(oppName) + '</h2></div></div>' +
+        '<div class="match-badges"><span class="target-pill target-pill--light">First to ' + esc(String(raceTo)) + '</span>' +
+        '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span></div></div>' +
       '<div class="match-body">' +
         '<div class="match-side-card">' + contactHtml + '<div class="ping-panel" id="pingPanel">' + pingPanelHtml() + '</div></div>' +
         '<div class="score-zone">' + scoreHtml + '</div>' +
@@ -1136,7 +1423,7 @@
         }
       }
     }
-    var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm');
+    var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm', avatarFor(p.user_id));
     return '<div class="seat-row">' + av +
       '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + badges + eloChip(p.user_id) + '</div>' +
       (actions.length ? '<div class="seat-actions">' + actions.join('') + '</div>' : '') +
@@ -1208,7 +1495,7 @@
       rows.map(function (r, i) {
         return '<tr' + (r.user_id === uid ? ' class="is-you"' : '') + '>' +
           '<td class="rank">' + (i + 1) + '</td>' +
-          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm') + '<span>' + esc(r.name) + '</span></span></td>' +
+          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm', avatarFor(r.user_id)) + '<span>' + esc(r.name) + '</span></span></td>' +
           '<td class="num">' + r.wins + '</td><td class="num">' + r.losses + '</td><td class="num">' + formatPct(r.wins, r.played) + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
@@ -1245,7 +1532,7 @@
   function renderStandingsPanel() {
     var rows = computeStandings(state.players, state.matches);
     return '<div class="standings-wrap">' + renderStandingsTable(rows) +
-      '<p class="side-foot">Current session · confirmed matches only</p></div>';
+      '<p class="side-foot">Current room · confirmed matches only</p></div>';
   }
   function renderSide() {
     var tabs = $('#sideTabs'), panel = $('#sidePanel');
@@ -1270,7 +1557,7 @@
     var floor = renderFloor();
     $('#activeMatches').innerHTML = floor;
     $('#activeCount').textContent = String(activeMatchList().length);
-    $('#playersSummary').textContent = activeSeats().length + ' in lobby · ' + invitedSeats().length + ' invited';
+    $('#playersSummary').textContent = activeSeats().length + ' in room · ' + invitedSeats().length + ' invited';
     $('#peopleLists').innerHTML = renderPeople();
     renderSide();
     renderChat();
@@ -1304,12 +1591,15 @@
       list.innerHTML = msgs.map(function (m) {
         var isHostMsg = m.user_id === hostId;
         return '<div class="chat-msg' + (isHostMsg ? ' chat-msg--host' : '') + '">' +
-          '<div class="chat-msg-head">' +
-            '<span class="chat-msg-name">' + esc(m.display_name) + '</span>' +
-            (isHostMsg ? '<span class="badge badge-host">Host</span>' : '') +
-            '<span class="chat-msg-time" title="' + esc(fmtDate(m.created_at)) + '">' + esc(fmtTime(m.created_at)) + '</span>' +
+          avatarHtml(m.display_name, '', avatarFor(m.user_id)) +
+          '<div class="chat-msg-main">' +
+            '<div class="chat-msg-head">' +
+              '<span class="chat-msg-name">' + esc(m.display_name) + '</span>' +
+              (isHostMsg ? '<span class="badge badge-host">Host</span>' : '') +
+              '<span class="chat-msg-time" title="' + esc(fmtDate(m.created_at)) + '">' + esc(fmtTime(m.created_at)) + '</span>' +
+            '</div>' +
+            '<div class="chat-msg-body">' + esc(m.body) + '</div>' +
           '</div>' +
-          '<div class="chat-msg-body">' + esc(m.body) + '</div>' +
         '</div>';
       }).join('');
     }
@@ -1428,13 +1718,28 @@
     showHomeNotice('');
     if (!state.profile) { openProfileDialog({ required: true }); return; }
     var name = $('#createName').value.trim();
-    if (!name) { toast('Enter a session name.', 'error'); $('#createName').focus(); return; }
+    if (!name) { toast('Enter a room name.', 'error'); $('#createName').focus(); return; }
+    var raceSel = $('#createRaceTo');
+    var raceTo = parseInt(raceSel ? raceSel.value : '3', 10);
+    if (!isFinite(raceTo)) raceTo = 3;
+    raceTo = Math.max(1, Math.min(10, raceTo));
     var btn = $('#createSubmit');
     await withBusyButton(btn, async function () {
       try {
-        var sess = await rpc('api_create_session', { p_name: name, p_mode: 'manual' });
+        var sess, fallback = false;
+        try {
+          sess = await rpc('api_create_room', { p_name: name, p_mode: 'manual', p_race_to: raceTo });
+        } catch (e) {
+          if (!isMissingFunction(e)) throw e;
+          fallback = true;
+          sess = await rpc('api_create_session', { p_name: name, p_mode: 'manual' });
+        }
         $('#createName').value = '';
+        if (raceSel) raceSel.value = '3';
         await enterLobby(sess.id);
+        if (fallback && raceTo !== (sess.race_to || 3)) {
+          toast('Room created at First to ' + (sess.race_to || 3) + '. Run migration 0006 to choose another target.');
+        }
       } catch (e) { toast(formatError(e), 'error'); }
     }, 'Creating…');
   }
@@ -1443,7 +1748,7 @@
     showHomeNotice('');
     if (!state.profile) { openProfileDialog({ required: true }); return; }
     var code = $('#joinCode').value.trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(code)) { toast('Enter a 6-character session code.', 'error'); $('#joinCode').focus(); return; }
+    if (!/^[A-Z0-9]{6}$/.test(code)) { toast('Enter a 6-character room code.', 'error'); $('#joinCode').focus(); return; }
     var btn = $('#joinSubmit');
     await withBusyButton(btn, async function () {
       try {
@@ -1887,7 +2192,7 @@
     var hasScore = m.score_a != null && m.score_b != null;
     var rows = [];
     rows.push(['Status', matchStatusLabel(m.status)]);
-    rows.push(['Session', sessionNameFor(m.session_id) || '—']);
+    rows.push(['Room', sessionNameFor(m.session_id) || '—']);
     if (winner) rows.push(['Winner', winner]);
     rows.push(['Started', fmtDate(m.created_at)]);
     if (m.completed_at) rows.push(['Completed', fmtDate(m.completed_at)]);
@@ -1902,7 +2207,7 @@
     var body =
       '<div class="dialog-head"><div><p class="eyebrow-small">Match details</p>' +
         '<h2 id="matchDialogTitle">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</h2>' +
-        '<p class="dialog-sub">' + esc(sessionNameFor(m.session_id) || 'Session match') + '</p></div>' +
+        '<p class="dialog-sub">' + esc(sessionNameFor(m.session_id) || 'Room match') + '</p></div>' +
         '<button type="button" class="icon-btn" data-close-dialog="matchDialog" aria-label="Close match details">×</button></div>' +
       '<div class="dialog-body">' +
         '<div class="match-dialog-score"><div><div class="match-dialog-players">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
@@ -1928,7 +2233,7 @@
         if (r.error) throw normalizeError(r.error);
         sess = r.data;
       }
-      if (!sess) { toast('Session not found.', 'error'); return; }
+      if (!sess) { toast('Room not found.', 'error'); return; }
       var results = await Promise.all([
         state.client.from('matches').select('*').eq('session_id', sessionId).order('created_at', { ascending: false }),
         state.client.from('session_players').select('*').eq('session_id', sessionId).order('joined_at', { ascending: true })
@@ -1952,12 +2257,12 @@
     var rec = myRecord(h.matches);
     var listHtml = h.matches.length
       ? '<div class="hist-list">' + h.matches.map(function (m) { return renderHistoryItem(m, { hostControls: false }); }).join('') + '</div>'
-      : '<p class="empty-line">No matches were played in this session.</p>';
+      : '<p class="empty-line">No matches were played in this room.</p>';
     var body =
-      '<div class="dialog-head"><div><p class="eyebrow-small">Session history</p>' +
+      '<div class="dialog-head"><div><p class="eyebrow-small">Room history</p>' +
         '<h2 id="sessionHistoryTitle">' + esc(s.name) + '</h2>' +
         '<p class="dialog-sub">Code ' + esc(s.code) + ' · ' + (s.status === 'live' ? 'Live' : 'Ended') + ' · ' + fmtDate(s.created_at) + '</p></div>' +
-        '<button type="button" class="icon-btn" data-close-dialog="sessionHistoryDialog" aria-label="Close session history">×</button></div>' +
+        '<button type="button" class="icon-btn" data-close-dialog="sessionHistoryDialog" aria-label="Close room history">×</button></div>' +
       '<div class="dialog-body">' +
         '<div class="history-summary-grid">' +
           '<div class="mini-stat"><span>Confirmed</span><strong>' + confirmed + '</strong></div>' +
@@ -2013,8 +2318,20 @@
       case 'start-ping':
         startConnectionCheck();
         return;
+      case 'pick-mask': {
+        var picked = target.dataset.maskId || '';
+        state.profileMaskDraft = maskById(picked) ? picked : '';
+        syncMaskPicker();
+        return;
+      }
+      case 'toggle-sound':
+        toggleSound();
+        return;
+      case 'dismiss-popup':
+        hideMatchPopup();
+        return;
       case 'copy-code':
-        copyText(state.session ? state.session.code : '', 'Session code copied.');
+        copyText(state.session ? state.session.code : '', 'Room code copied.');
         return;
       case 'copy-link':
         if (state.session) copyText(inviteUrl(state.session.code), 'Invite link copied.');
@@ -2197,7 +2514,7 @@
             ? 'Delete the invite seat for ' + rpName + '?'
             : (rpMatched
               ? rpName + ' is in an active match. Removing them will void that match and they will need a new invite to return.'
-              : 'Remove ' + rpName + ' from this session? They will need a new invite to return.'),
+              : 'Remove ' + rpName + ' from this room? They will need a new invite to return.'),
           confirmLabel: rpInvited ? 'Delete invite' : 'Remove',
           danger: true
         });
@@ -2234,9 +2551,9 @@
       }
       case 'leave-session': {
         var lvOk = await askConfirm({
-          title: 'Leave this session?',
+          title: 'Leave this room?',
           body: 'Your seat will be released and you will return to the home screen.',
-          confirmLabel: 'Leave session',
+          confirmLabel: 'Leave room',
           danger: true
         });
         if (!lvOk) return;
@@ -2247,15 +2564,15 @@
           showView('home');
           renderHome();
           await loadHomeData();
-          toast('You left the session.');
+          toast('You left the room.');
         });
         return;
       }
       case 'end-session': {
         var endOk = await askConfirm({
-          title: 'End this session?',
-          body: 'The lobby closes for everyone. Active matches are voided and the history stays available.',
-          confirmLabel: 'End session',
+          title: 'End this room?',
+          body: 'The room closes for everyone. Active matches are voided and the history stays available.',
+          confirmLabel: 'End room',
           danger: true
         });
         if (!endOk) return;
@@ -2266,7 +2583,7 @@
           showView('home');
           renderHome();
           await loadHomeData();
-          toast('Session ended.');
+          toast('Room ended.');
         });
         return;
       }
@@ -2278,6 +2595,14 @@
   function handleDocumentInput(ev) {
     var t = ev.target;
     if (!t) return;
+    if (t.id === 'profileName') {
+      syncMaskPicker();
+      return;
+    }
+    if (t.id === 'maskSearch') {
+      filterMaskGrid(t.value);
+      return;
+    }
     if (t.id === 'joinCode' || t.id === 'claimCode') {
       var v = t.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
       if (v !== t.value) t.value = v;
@@ -2342,6 +2667,9 @@
         submitScoreForm(ev.target);
       }
     });
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    document.addEventListener('keydown', unlockAudio);
+    updateSoundToggles();
     document.addEventListener('click', handleDocumentClick);
     document.addEventListener('input', handleDocumentInput);
     document.addEventListener('keydown', handleDocumentKeydown);

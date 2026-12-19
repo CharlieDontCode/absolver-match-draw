@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Match Draw — Absolver community matchmaking</title>
-<meta name="description" content="Shared matchmaking lobby for the Absolver community. Ready up, get paired, swap friend codes and confirm scores together.">
-<meta name="theme-color" content="#121712">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121712'/%3E%3Cpath d='M32 9 49 22 32 55 15 22Z' fill='none' stroke='%23e6c587' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M22 28h20M27 36h10' stroke='%23f3eee4' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="description" content="Shared matchmaking rooms for the Absolver community. Ready up, get paired, swap friend codes and confirm scores together.">
+<meta name="theme-color" content="#171310">
+<link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -14,11 +14,19 @@
 <header class="topbar" id="topbar">
   <div class="topbar-inner">
     <button type="button" class="brand" id="brandBtn" aria-label="Match Draw home">
-      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3.5 32 15v10L20 36.5 8 25V15Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 20h14M16.5 25h7" stroke="#e6c587" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <img class="brand-mark" src="assets/logo.png" alt="">
       <span class="brand-text"><span class="brand-top">Absolver</span><span class="brand-bottom">Match Draw</span></span>
     </button>
     <div class="topbar-session" id="topbarSession" hidden></div>
     <div class="topbar-right">
+      <button type="button" class="sound-toggle" data-action="toggle-sound" data-sound-toggle aria-label="Mute match sound" title="Mute match sound" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="speaker" d="M4 9.5h3.4L12 5.5v13l-4.6-4H4z"/>
+          <path class="wave wave-1" d="M15.2 9.3a4 4 0 0 1 0 5.4"/>
+          <path class="wave wave-2" d="M17.8 6.8a7.5 7.5 0 0 1 0 10.4"/>
+          <path class="slash" d="M4.5 4.5l15 15"/>
+        </svg>
+      </button>
       <button type="button" class="profile-btn" id="profileBtn" aria-label="Open profile">
         <span class="avatar" id="profileAvatar">?</span>
         <span class="profile-btn-text" id="profileBtnText">Set name</span>
@@ -34,38 +42,47 @@
     <div class="home-wrap">
       <div class="hero">
         <p class="eyebrow"><span class="eyebrow-rule"></span>Absolver community matchmaking</p>
-        <h1>Draw A <em>Match!</em></h1>
+        <h1>DRAW A MATCH!</h1>
       </div>
 
       <div class="profile-strip" id="homeProfileStrip" hidden></div>
 
       <div class="home-cards">
         <form class="home-card card" id="createForm" autocomplete="off">
-          <div class="home-card-top">
-            <span class="step-dot">1</span>
-            <span class="eyebrow-small">Host a lobby</span>
-          </div>
-          <h2>Create a session</h2>
+          <h2>Create Room</h2>
           <p class="home-card-desc">Open a room and share its code with your players.</p>
           <label class="field">
-            <span class="field-label">Session name</span>
+            <span class="field-label">Room name</span>
             <input id="createName" type="text" maxlength="40" placeholder="e.g. Friday sparring" required>
           </label>
-          <button type="submit" class="btn btn-primary btn-block" id="createSubmit">Create session <span aria-hidden="true">→</span></button>
+          <label class="field">
+            <span class="field-label">First to</span>
+            <select id="createRaceTo" aria-label="First to how many wins">
+              <option value="1">1 win</option>
+              <option value="2">2 wins</option>
+              <option value="3" selected>3 wins</option>
+              <option value="4">4 wins</option>
+              <option value="5">5 wins</option>
+              <option value="6">6 wins</option>
+              <option value="7">7 wins</option>
+              <option value="8">8 wins</option>
+              <option value="9">9 wins</option>
+              <option value="10">10 wins</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary btn-block" id="createSubmit">Create Room <span aria-hidden="true">→</span></button>
         </form>
 
+        <div class="home-or" aria-hidden="true"><span>or</span></div>
+
         <form class="home-card card" id="joinForm" autocomplete="off">
-          <div class="home-card-top">
-            <span class="step-dot step-dot--alt">2</span>
-            <span class="eyebrow-small">Join a lobby</span>
-          </div>
-          <h2>Join a session</h2>
+          <h2>Join Room</h2>
           <p class="home-card-desc">Enter the 6-character code from the host.</p>
           <label class="field">
-            <span class="field-label">Session code</span>
+            <span class="field-label">Room code</span>
             <input id="joinCode" class="code-input" type="text" maxlength="6" placeholder="ABC123" autocapitalize="characters" spellcheck="false" required>
           </label>
-          <button type="submit" class="btn btn-ink btn-block" id="joinSubmit">Join session <span aria-hidden="true">→</span></button>
+          <button type="submit" class="btn btn-ink btn-block" id="joinSubmit">Join Room <span aria-hidden="true">→</span></button>
         </form>
       </div>
 
@@ -93,7 +110,7 @@
         <div class="recent-list" id="recentSessions"></div>
       </section>
 
-      <p class="home-desc">A shared lobby for arranging player matches. Ready up, get paired, swap friend codes and confirm the result together.</p>
+      <p class="home-desc">A shared room for arranging Absolver matches. Ready up, get paired, swap friend codes and confirm the result together.</p>
     </div>
   </section>
 
@@ -101,7 +118,7 @@
   <section class="view lobby-view" id="viewLobby" hidden>
     <div class="lobby-wrap">
       <div class="loading-state" id="lobbyLoading">
-        <span class="spinner" aria-hidden="true"></span> Loading lobby…
+        <span class="spinner" aria-hidden="true"></span> Loading room…
       </div>
       <div id="lobbyContent" hidden>
         <div id="hostStrip"></div>
@@ -125,21 +142,21 @@
           </div>
           <aside class="lobby-aside">
             <section class="card lobby-card side-card">
-              <div class="side-tabs" id="sideTabs" role="tablist" aria-label="Session information"></div>
+              <div class="side-tabs" id="sideTabs" role="tablist" aria-label="Room information"></div>
               <div id="sidePanel" role="tabpanel"></div>
             </section>
           </aside>
         </div>
 
         <div class="social-grid">
-          <section class="card lobby-card chat-card" aria-label="Lobby chat">
+          <section class="card lobby-card chat-card" aria-label="Room chat">
             <div class="card-head">
-              <h2>Lobby chat</h2>
+              <h2>Room chat</h2>
               <span class="card-sub" id="chatCount"></span>
             </div>
             <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chat messages"></div>
             <form class="chat-form" id="chatForm" autocomplete="off">
-              <input id="chatInput" type="text" maxlength="400" placeholder="Message the lobby…" aria-label="Chat message" autocomplete="off">
+              <input id="chatInput" type="text" maxlength="400" placeholder="Message the room…" aria-label="Chat message" autocomplete="off">
               <button type="submit" class="btn btn-ink btn-sm" id="chatSendBtn">Send</button>
             </form>
           </section>
@@ -148,7 +165,7 @@
               <h2>Announcements</h2>
               <span class="card-sub" id="annCount"></span>
             </div>
-            <div class="announce-list" id="announceList" role="log" aria-live="polite" aria-label="Lobby announcements"></div>
+            <div class="announce-list" id="announceList" role="log" aria-live="polite" aria-label="Room announcements"></div>
           </section>
         </div>
       </div>
@@ -159,8 +176,15 @@
 
 <footer class="site-footer" id="siteFooter">
   <div class="site-footer-inner">
-    <span>Match Draw · unofficially made for the Absolver community</span>
-    <span>Absolver © Sloclap / Devolver Digital</span>
+    <div class="footer-copy">
+      <span>Match Draw · unofficially made for the Absolver community</span>
+      <span>Mask icons from the Absolver Wiki (Fextralife) · Absolver © Sloclap / Devolver Digital</span>
+    </div>
+    <div class="footer-social" aria-label="Community">
+      <a class="social-tile" href="https://discord.gg/tJBX997H5K" target="_blank" rel="noopener" title="Join the Absolver Academy Discord" aria-label="Join the Absolver Academy Discord">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.055c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.029zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+      </a>
+    </div>
   </div>
 </footer>
 
@@ -174,7 +198,7 @@
 <div class="boot-screen boot-screen--error" id="bootError" hidden>
   <div class="boot-error-card card">
     <p class="eyebrow-small">Connection problem</p>
-    <h1>Couldn’t open the lobby</h1>
+    <h1>Couldn’t open the room</h1>
     <p id="bootErrorText"></p>
     <button type="button" class="btn btn-primary" id="bootRetry">Try again</button>
   </div>
@@ -195,13 +219,33 @@
       <label class="field" for="profileName">
         <span class="field-label">Display name</span>
         <input id="profileName" type="text" maxlength="24" placeholder="Up to 24 characters" required>
-        <small class="field-help">Used when you create or join a session.</small>
+        <small class="field-help">Used when you create or join a room.</small>
       </label>
       <label class="field" for="profileFriend">
         <span class="field-label">Steam friend code <em>optional</em></span>
         <input id="profileFriend" type="text" maxlength="32" placeholder="e.g. 123456789" spellcheck="false">
         <small class="field-help">Shown only to your opponent while you are matched. In Steam: Friends → Add a Friend.</small>
       </label>
+      <div class="field">
+        <span class="field-label">Profile picture</span>
+        <div class="mask-picker">
+          <div class="mask-picker-head">
+            <span class="avatar avatar--xl" id="profileMaskPreview" aria-hidden="true">A</span>
+            <div class="mask-picker-meta">
+              <strong id="profileMaskName">Initial</strong>
+              <span id="profileMaskNote">Choose an Absolver mask or keep your initial.</span>
+            </div>
+          </div>
+          <div class="mask-tools">
+            <button type="button" class="mask-initial-btn is-selected" id="maskInitialBtn" data-action="pick-mask" data-mask-id="">Initial</button>
+            <div class="mask-search-wrap">
+              <input id="maskSearch" type="search" maxlength="40" placeholder="Search masks…" aria-label="Search masks" autocomplete="off">
+            </div>
+          </div>
+          <div class="mask-grid" id="maskGrid" role="listbox" aria-label="Absolver masks"></div>
+          <p class="mask-credit">Mask icons via Absolver Wiki (Fextralife) · unofficial fan project.</p>
+        </div>
+      </div>
       <p class="form-error" id="profileError" role="alert" hidden></p>
     </div>
     <div class="dialog-actions">
@@ -314,7 +358,29 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<div class="match-popup" id="matchPopup" role="status" aria-live="assertive" aria-atomic="true" hidden>
+  <span class="match-popup-mark" aria-hidden="true">
+    <svg viewBox="0 0 40 40"><path d="M20 3 34 20 20 37 6 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 24 27 15" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+  </span>
+  <div class="match-popup-copy">
+    <strong id="matchPopupTitle">You got a match!</strong>
+    <span id="matchPopupSub"></span>
+  </div>
+  <button type="button" class="match-popup-close" id="matchPopupClose" data-action="dismiss-popup" aria-label="Dismiss match notification">×</button>
+  <span class="match-popup-actions">
+    <button type="button" class="sound-toggle sound-toggle--popup" data-action="toggle-sound" data-sound-toggle aria-label="Mute match sound" title="Mute match sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="speaker" d="M4 9.5h3.4L12 5.5v13l-4.6-4H4z"/>
+        <path class="wave wave-1" d="M15.2 9.3a4 4 0 0 1 0 5.4"/>
+        <path class="wave wave-2" d="M17.8 6.8a7.5 7.5 0 0 1 0 10.4"/>
+        <path class="slash" d="M4.5 4.5l15 15"/>
+      </svg>
+    </button>
+  </span>
+</div>
+
 <script src="config.js"></script>
+<script src="masks.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="app.js"></script>
 </body>
