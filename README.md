@@ -70,6 +70,8 @@ assets/fonts/                      local web fonts (Manrope, Instrument Serif, I
 assets/logo.png                    site brand mark (top bar)
 assets/favicon.png                 favicon badge using the brand mark
 assets/app-icon.png                512×512 square app/Activity icon (Discord upload)
+assets/discord-background.png      1024×576 Discord Activity background overlay art
+assets/discord-cover.png           1024×576 Discord Activity cover art
 assets/masks/                      mask icons extracted from the Absolver Wiki (Fextralife) + manifest.json
 assets/pattern-triangles.webp      faint tiled site/hero texture
 supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
