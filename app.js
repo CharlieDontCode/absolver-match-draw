@@ -611,6 +611,40 @@
     }
     return false;
   }
+  function syncActivityBarHeight() {
+    if (!state.isActivity) return;
+    var root = document.documentElement;
+    var ua = navigator.userAgent || '';
+    var iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var iOSPhone = /iPhone|iPod/.test(ua);
+    var androidPhone = /Android.*Mobile/i.test(ua);
+    var touch = false;
+    try { touch = window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { touch = false; }
+    // Move the bar to the bottom only for phone-sized/mobile users; desktop
+    // Activity windows and tablets keep the top bar.
+    var bottom = iOSPhone || androidPhone || (touch && window.innerWidth <= 640);
+    document.body.classList.toggle('activity-bottom-bar', bottom);
+    var bar = $('.topbar');
+    if (bar && bottom) {
+      root.style.setProperty('--activity-bar-h', Math.ceil(bar.getBoundingClientRect().height) + 'px');
+    } else {
+      root.style.removeProperty('--activity-bar-h');
+    }
+    if (bottom && (iOS || androidPhone)) {
+      var portrait = window.innerHeight >= window.innerWidth;
+      var cs = getComputedStyle(root);
+      var discordTop = parseFloat(cs.getPropertyValue('--discord-safe-area-inset-top')) || 0;
+      // Discord's mobile Activity webview can report no safe-area variables;
+      // reserve a dark strip behind the status bar / Dynamic Island.
+      var fallback = iOS ? 59 : 32;
+      var top = portrait ? Math.max(discordTop, fallback) : discordTop;
+      root.style.setProperty('--activity-top-safe', top + 'px');
+    } else if (bottom) {
+      root.style.setProperty('--activity-top-safe', 'var(--sait)');
+    } else {
+      root.style.removeProperty('--activity-top-safe');
+    }
+  }
   function applyActivityView() {
     var on = !!state.isActivity;
     document.body.classList.toggle('is-activity', on);
@@ -621,6 +655,8 @@
       btn.textContent = state.activityCompact ? 'Full site' : 'Compact view';
       btn.title = state.activityCompact ? 'Show the full Match Draw site' : 'Return to the compact Activity view';
     }
+    if (on) syncActivityBarHeight();
+    else document.body.classList.remove('activity-bottom-bar');
   }
   async function boot() {
     if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_KEY) {
@@ -636,6 +672,12 @@
         window.MATCH_DRAW_ACTIVITY_ACTIVE = true;
       }
       applyActivityView();
+      if (isActivity) {
+        window.addEventListener('resize', syncActivityBarHeight);
+        if (window.ResizeObserver && $('.topbar')) {
+          try { new ResizeObserver(syncActivityBarHeight).observe($('.topbar')); } catch (e) { /* ignore */ }
+        }
+      }
       var supabaseUrl = isActivity && activity.supabaseUrl ? activity.supabaseUrl : cfg.SUPABASE_URL;
       state.client = window.supabase.createClient(supabaseUrl, cfg.SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
@@ -1150,6 +1192,7 @@
       '<span class="session-meta"><span class="live-dot"></span><span class="online-count" id="onlineCount">' + Math.max(state.online.size, 1) + ' online</span>' +
         '<span class="meta-dot">·</span><span' + (s.matchmaking_mode === 'auto' ? ' data-auto-countdown' : '') + '>' + (s.matchmaking_mode === 'auto' ? esc(autoCountdownLabel()) : 'Manual pairing') + '</span></span>';
     updateAutoCountdowns();
+    syncActivityBarHeight();
   }
 
   /* ---------------------------------------------------------------- lobby rendering */

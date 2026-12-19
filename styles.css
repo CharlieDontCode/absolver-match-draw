@@ -818,7 +818,52 @@ html{zoom:1.1;scrollbar-color:#b8aa94 transparent}
   --sair:var(--discord-safe-area-inset-right, env(safe-area-inset-right, 0px));
 }
 .topbar{padding-top:var(--sait)}
+/* Mobile phone Activity layout: fixed bottom navigation bar + dark status-bar strip */
+body.activity-bottom-bar{
+  padding-top:var(--activity-top-safe, 0px);
+  padding-bottom:calc(var(--activity-bar-h, 64px) + var(--saib) + 12px);
+}
+body.activity-bottom-bar::before{
+  content:"";position:fixed;z-index:65;top:0;left:0;right:0;
+  height:var(--activity-top-safe, 0px);
+  background-color:#1b1511;
+  background-image:linear-gradient(rgba(27,21,17,.96),rgba(20,16,13,.98)),url("assets/pattern-triangles.webp");
+  background-size:auto,380px 380px;
+  border-bottom:1px solid rgba(226,196,141,.12);
+  pointer-events:none;
+}
+body.activity-bottom-bar .topbar{
+  position:fixed;top:auto;bottom:0;left:0;right:0;
+  padding-top:0;
+  padding-bottom:max(var(--saib), 8px);
+  border-top:1px solid rgba(226,196,141,.2);
+  border-bottom:0;
+  box-shadow:0 -14px 34px -20px rgba(16,11,8,.6);
+  z-index:60;
+}
+body.activity-bottom-bar .topbar-inner{
+  flex-wrap:wrap;min-height:54px;padding:5px 0 2px;gap:6px 10px;
+}
+body.activity-bottom-bar .topbar-session{
+  order:3;flex-basis:100%;margin:0;padding:6px 0 1px;
+  border-left:0;border-top:1px solid rgba(255,255,255,.1);
+  flex-wrap:nowrap;overflow-x:auto;gap:7px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+body.activity-bottom-bar .topbar-session::-webkit-scrollbar{display:none}
+body.activity-bottom-bar .session-title-wrap{flex-wrap:nowrap;flex:none}
+body.activity-bottom-bar .session-title{max-width:160px}
+body.activity-bottom-bar .match-popup{
+  left:calc(10px + var(--sail));
+  right:calc(10px + var(--sair));
+  bottom:calc(var(--activity-bar-h, 64px) + var(--saib) + 16px);
+  max-width:none;
+}
+body.activity-bottom-bar .toast{
+  bottom:calc(var(--activity-bar-h, 64px) + var(--saib) + 20px);
+}
 @media (max-width:520px){
+  body.activity-bottom-bar .session-meta{display:none}
   .match-popup{
     left:calc(10px + var(--sail));
     right:calc(10px + var(--sair));
