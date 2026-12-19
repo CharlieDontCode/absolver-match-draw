@@ -811,14 +811,20 @@ html{zoom:1.1;scrollbar-color:#b8aa94 transparent}
   .dialog,.dialog--wide{width:calc((100vw - 14px)/1.1)}
 }
 /* ============================================================ MOBILE SAFE AREAS (iOS / DISCORD ACTIVITY) */
-.topbar{padding-top:env(safe-area-inset-top, 0px)}
+:root{
+  --sait:var(--discord-safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --saib:var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sail:var(--discord-safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --sair:var(--discord-safe-area-inset-right, env(safe-area-inset-right, 0px));
+}
+.topbar{padding-top:var(--sait)}
 @media (max-width:520px){
   .match-popup{
-    left:calc(10px + env(safe-area-inset-left, 0px));
-    right:calc(10px + env(safe-area-inset-right, 0px));
-    bottom:calc(10px + env(safe-area-inset-bottom, 0px));
+    left:calc(10px + var(--sail));
+    right:calc(10px + var(--sair));
+    bottom:calc(10px + var(--saib));
   }
-  .toast{bottom:calc(20px + env(safe-area-inset-bottom, 0px))}
+  .toast{bottom:calc(20px + var(--saib))}
 }
 
 /* ============================================================ LEGAL PAGES */
