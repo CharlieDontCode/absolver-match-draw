@@ -12,6 +12,8 @@
   var MASKS = Array.isArray(window.ABSOLVER_MASKS) ? window.ABSOLVER_MASKS : [];
   var MASK_BY_ID = {};
   MASKS.forEach(function (m) { if (m && m.id) MASK_BY_ID[m.id] = m; });
+  var EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -59,6 +61,9 @@
     activityUser: null,
     accessToken: null,
     activityQuitSent: false,
+    createPublic: false,
+    publicRooms: [],
+    publicRoomsLoading: false,
     route: 'boot',
     pendingAction: null,
     lobbyId: null,
@@ -834,6 +839,59 @@
       strip.hidden = true; strip.innerHTML = '';
     }
     renderRecent();
+    renderPublicRooms();
+    updateCreateVisibility();
+  }
+  function updateCreateVisibility() {
+    $$('#createVisibility .vis-option').forEach(function (btn) {
+      var on = (btn.dataset.public === '1') === !!state.createPublic;
+      btn.classList.toggle('is-selected', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+  function renderPublicRooms() {
+    var count = $('#publicRoomsCount'), empty = $('#publicRoomsEmpty'), list = $('#publicRoomsList');
+    if (!count || !empty || !list) return;
+    var rooms = state.publicRooms || [];
+    count.textContent = String(rooms.length);
+    if (!rooms.length) {
+      empty.hidden = false;
+      list.innerHTML = '';
+      return;
+    }
+    empty.hidden = true;
+    list.innerHTML = rooms.map(function (r) {
+      var meta = [
+        'Host ' + esc(r.host_name || 'Host'),
+        'First to ' + esc(String(r.first_to || 3)),
+        r.mode === 'auto' ? 'Automatic' : 'Manual',
+        esc(String(r.ready_count || 0)) + ' ready',
+        esc(String(r.player_count || 0)) + ' in room'
+      ];
+      return '<div class="public-room-row">' +
+        '<div class="public-room-main">' +
+          '<div class="public-room-name">' + esc(r.name) + ' <span class="code-tag">' + esc(r.code) + '</span></div>' +
+          '<div class="public-room-meta">' + meta.map(function (part) { return '<span>' + part + '</span>'; }).join('<span class="dot">·</span>') + '</div>' +
+        '</div>' +
+        '<div class="public-room-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="join-public-room" data-room-id="' + esc(r.id) + '">Join</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+  async function loadPublicRooms() {
+    if (!state.client || !state.user || state.publicRoomsLoading) return;
+    state.publicRoomsLoading = true;
+    try {
+      var rows = await rpc('api_list_public_rooms', {});
+      state.publicRooms = Array.isArray(rows) ? rows : [];
+    } catch (e) {
+      if (!isMissingFunction(e)) console.warn('Public rooms load failed', e);
+      state.publicRooms = [];
+    } finally {
+      state.publicRoomsLoading = false;
+    }
+    renderPublicRooms();
   }
   function renderRecent() {
     var section = $('#recentSection'), host = $('#recentSessions');
@@ -877,6 +935,7 @@
       console.warn('Home load failed', e);
     }
     renderHome();
+    await loadPublicRooms();
   }
   async function refreshHome() {
     var btn = $('#refreshHomeBtn');
@@ -1369,6 +1428,10 @@
     var mode = state.session.matchmaking_mode;
     var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
     var selCount = state.selected.size;
+    var isPublic = !!state.session.is_public;
+    var visButton = '<div class="mode-switch"><span class="host-label">Visibility</span>' +
+      '<button type="button" class="vis-host-btn' + (isPublic ? ' is-public' : '') + '" data-action="toggle-visibility" aria-pressed="' + isPublic + '" title="' + (isPublic ? 'Public — visible on the home page. Click to make private.' : 'Private — only people with the code or invite can join. Click to make public.') + '">' +
+      (isPublic ? EYE_SVG : EYE_OFF_SVG) + '<span>' + (isPublic ? 'Public' : 'Private') + '</span></button></div>';
     var modeButtons = '';
     var optionsRow = '';
     if (mode === 'manual') {
@@ -1401,6 +1464,7 @@
           '<button type="button" class="seg-btn' + (mode === 'manual' ? ' is-active' : '') + '" data-action="set-mode" data-mode="manual" aria-pressed="' + (mode === 'manual') + '">Manual</button>' +
           '<button type="button" class="seg-btn' + (mode === 'auto' ? ' is-active' : '') + '" data-action="set-mode" data-mode="auto" aria-pressed="' + (mode === 'auto') + '">Automatic</button>' +
         '</div></div>' +
+        visButton +
         '<p class="host-mode-help">' + (mode === 'manual' ? 'Select two Ready players, then pair them.' : 'Ready players join the queue, then pair when the timer ends.') + '</p>' +
         '<div class="host-actions">' +
           '<button type="button" class="btn btn-olight btn-sm" data-action="open-invite">+ Add player</button>' +
@@ -1891,21 +1955,33 @@
     var raceTo = parseInt(raceSel ? raceSel.value : '3', 10);
     if (!isFinite(raceTo)) raceTo = 3;
     raceTo = Math.max(1, Math.min(10, raceTo));
+    var isPublicRoom = !!state.createPublic;
     var btn = $('#createSubmit');
     await withBusyButton(btn, async function () {
       try {
-        var sess, fallback = false;
+        var sess, fallback = false, visibilityFallback = false;
         try {
-          sess = await rpc('api_create_room', { p_name: name, p_mode: 'manual', p_race_to: raceTo });
+          sess = await rpc('api_create_room', { p_name: name, p_mode: 'manual', p_race_to: raceTo, p_is_public: isPublicRoom });
         } catch (e) {
           if (!isMissingFunction(e)) throw e;
-          fallback = true;
-          sess = await rpc('api_create_session', { p_name: name, p_mode: 'manual' });
+          try {
+            sess = await rpc('api_create_room', { p_name: name, p_mode: 'manual', p_race_to: raceTo });
+            visibilityFallback = true;
+          } catch (e2) {
+            if (!isMissingFunction(e2)) throw e2;
+            fallback = true;
+            visibilityFallback = true;
+            sess = await rpc('api_create_session', { p_name: name, p_mode: 'manual' });
+          }
         }
         $('#createName').value = '';
         if (raceSel) raceSel.value = '3';
+        state.createPublic = false;
+        updateCreateVisibility();
         await enterLobby(sess.id);
-        if (fallback && raceTo !== (sess.race_to || 3)) {
+        if (visibilityFallback && isPublicRoom) {
+          toast('Room created, but public rooms need migration 0009.');
+        } else if (fallback && raceTo !== (sess.race_to || 3)) {
           toast('Room created at First to ' + (sess.race_to || 3) + '. Run migration 0006 to choose another target.');
         }
       } catch (e) {
@@ -2504,6 +2580,20 @@
       case 'start-ping':
         startConnectionCheck();
         return;
+      case 'set-create-visibility':
+        state.createPublic = target.dataset.public === '1';
+        updateCreateVisibility();
+        return;
+      case 'toggle-visibility': {
+        if (!isHost() || !state.session) return;
+        var nextPublic = !state.session.is_public;
+        await act(target, async function () {
+          await rpc('api_set_room_visibility', { p_session_id: state.lobbyId, p_is_public: nextPublic });
+          await refreshLobby({ silent: true });
+          toast(nextPublic ? 'Room is now public — anyone can join from the home page.' : 'Room is now private — invite or code only.');
+        });
+        return;
+      }
       case 'pick-mask': {
         var picked = target.dataset.maskId || '';
         state.profileMaskDraft = maskById(picked) ? picked : '';
@@ -2551,6 +2641,23 @@
       case 'open-invite':
         openInviteDialog();
         return;
+      case 'join-public-room': {
+        var publicRoomId = target.dataset.roomId || '';
+        if (!publicRoomId) return;
+        if (!state.profile) { openProfileDialog({ required: true }); return; }
+        await withBusyButton(target, async function () {
+          try {
+            var joined = await rpc('api_join_public_room', { p_session_id: publicRoomId });
+            showHomeNotice('');
+            await joinAndEnter(joined);
+          } catch (e) {
+            if (await recoverActiveRoomFromConflict(e)) return;
+            toast(formatError(e), 'error');
+            loadPublicRooms();
+          }
+        }, 'Joining…');
+        return;
+      }
       case 'home-rejoin': {
         var joinCode = target.dataset.code || '';
         await act(target, async function () {
@@ -2860,8 +2967,17 @@
     document.addEventListener('input', handleDocumentInput);
     document.addEventListener('keydown', handleDocumentKeydown);
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+      if (document.hidden) return;
+      if (state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+      else if (state.route === 'home' && state.booted) loadPublicRooms();
     });
+    var panel = $('#publicRoomsPanel');
+    if (panel) panel.addEventListener('toggle', function () {
+      if (panel.open && state.route === 'home' && state.user) loadPublicRooms();
+    });
+    window.setInterval(function () {
+      if (state.booted && state.route === 'home' && state.user && !document.hidden) loadPublicRooms();
+    }, 15000);
     window.addEventListener('pagehide', function () {
       if (state.isActivity) activityAutoLeave();
     });

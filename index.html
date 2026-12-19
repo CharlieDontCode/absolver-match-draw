@@ -7,7 +7,7 @@
 <meta name="description" content="Shared matchmaking rooms for the Absolver community. Ready up, get paired, swap friend codes and confirm scores together.">
 <meta name="theme-color" content="#171310">
 <link rel="icon" type="image/png" href="assets/favicon.png">
-<link rel="stylesheet" href="styles.css?v=20261220c">
+<link rel="stylesheet" href="styles.css?v=20261220d">
 </head>
 <body>
 
@@ -71,6 +71,19 @@
               <option value="10">10 wins</option>
             </select>
           </label>
+          <div class="field">
+            <span class="field-label">Visibility</span>
+            <div class="visibility-toggle" id="createVisibility" role="group" aria-label="Room visibility">
+              <button type="button" class="vis-option" id="createVisPublic" data-action="set-create-visibility" data-public="1" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                <span>Public</span>
+              </button>
+              <button type="button" class="vis-option is-selected" id="createVisPrivate" data-action="set-create-visibility" data-public="0" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                <span>Private</span>
+              </button>
+            </div>
+          </div>
           <button type="submit" class="btn btn-primary btn-block" id="createSubmit">Create Room <span aria-hidden="true">→</span></button>
         </form>
 
@@ -97,6 +110,29 @@
           <button type="submit" class="btn btn-outline">Claim seat</button>
         </form>
       </div>
+
+      <details class="public-rooms card" id="publicRoomsPanel">
+        <summary class="public-rooms-summary">
+          <span class="public-rooms-head">
+            <span class="public-rooms-eye" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            </span>
+            <span class="public-rooms-title">
+              <span class="eyebrow-small">Discover</span>
+              <strong>Public rooms</strong>
+            </span>
+          </span>
+          <span class="public-rooms-summary-right">
+            <span class="count-pill" id="publicRoomsCount">0</span>
+            <svg class="public-rooms-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </summary>
+        <div class="public-rooms-body">
+          <p class="public-rooms-empty" id="publicRoomsEmpty">No public rooms right now.</p>
+          <div class="public-rooms-list" id="publicRoomsList"></div>
+          <p class="public-rooms-note">Public rooms are visible to everyone here. Anyone can join from this list.</p>
+        </div>
+      </details>
 
       <div class="home-notice" id="homeNotice" hidden></div>
 
@@ -381,10 +417,10 @@
   </span>
 </div>
 
-<script src="config.js?v=20261220c"></script>
-<script src="activity-bridge.js?v=20261220c"></script>
-<script src="masks.js?v=20261220c"></script>
-<script src="vendor/supabase.js?v=20261220c"></script>
-<script src="app.js?v=20261220c"></script>
+<script src="config.js?v=20261220d"></script>
+<script src="activity-bridge.js?v=20261220d"></script>
+<script src="masks.js?v=20261220d"></script>
+<script src="vendor/supabase.js?v=20261220d"></script>
+<script src="app.js?v=20261220d"></script>
 </body>
 </html>
