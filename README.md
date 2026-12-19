@@ -20,6 +20,7 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 - **Ready means available to be matched now.** It is required in both modes.
 - **Host controls:** switch mode, draw/pair, add a named invite seat with a claim code/link, move players to the Breakroom and back, remove players, make another player host, void matches (with an optional reason), end the session.
 - **Your match panel:** opponent name, opponent's Steam friend code (only shown to the matched opponent while the match is active), score entry.
+- **Connection check:** a **Check connection** button in the match panel runs a small WebRTC data-channel ping directly between the two matched browsers and shows average / min–max latency and jitter for both players. See caveats below.
 - **Two-player score confirmation:** both players submit their own and the opponent's score. Matching entries confirm the match; different entries become **Score mismatch** so both can correct and resubmit. First to 3 (valid winning scores: 3–0, 3–1, 3–2).
 - **Host result confirmation / override:** the host can click **Set result** (active match), **Confirm result** (score mismatch), or **Edit** (confirmed match in history) to enter or alter the final score. This resolves disputes, finalizes a match early, or corrects a confirmed score; standings recalculate immediately and the result is marked as confirmed by the host.
 - **Voluntary breakroom:** any player can press **Take a break** to move themselves to the Breakroom and **I’m back** to return. The host can also move players to the Breakroom or bring them back.
@@ -66,6 +67,13 @@ supabase/migrations/0002_names_and_host_results.sql  numbered names, host result
 5. Put the project URL and **publishable key** into `config.js`.
 
 If you deploy your own copy with a different Supabase project, do those steps; no other backend is required.
+
+## Connection check: what it measures
+
+- The **Check connection** button opens a WebRTC data channel between the two matched players' browsers, using public STUN servers only for discovery and the existing Supabase Realtime channel for signaling. It then sends 8 quick ping/pong packets each way and displays the average, min–max, and jitter in milliseconds on both sides.
+- Both players need the match page open in a normal browser (Chrome, Edge, Firefox, Safari). It uses no camera or microphone permission.
+- It is a **browser-to-browser latency estimate**, not the game's exact network path or in-game ping. Direct connections can fail when one player is behind a strict / symmetric NAT because there is no TURN relay on the free tier; the panel reports that instead of showing a number.
+- WebRTC can expose connection candidates (including public IP information) to the peer as part of establishing the direct link, which is normal WebRTC behavior.
 
 ## Security model
 

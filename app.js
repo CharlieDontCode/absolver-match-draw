@@ -48,6 +48,8 @@
     mySeat: null,
     myMatch: null,
     contact: null,
+    ping: null,
+    pingResult: null,
     online: new Set(),
     channel: null,
     pollTimer: null,
@@ -566,6 +568,7 @@
     if (state.refreshTimer) { window.clearTimeout(state.refreshTimer); state.refreshTimer = null; }
   }
   function leaveLobbyLocal() {
+    cleanupPing(true);
     stopRealtime();
     stopPoll();
     store.remove(ACTIVE_KEY);
@@ -708,10 +711,12 @@
 
             var mid = myMatch ? myMatch.id : null;
             if (state.draftMatchId !== mid) {
+              cleanupPing(true);
               state.draftMatchId = mid;
               state.scoreDraft = null;
               state.editingScore = false;
             }
+            if (state.pingResult && state.pingResult.matchId !== mid) state.pingResult = null;
             if (!myMatch) { state.scoreDraft = null; state.editingScore = false; }
 
             var readyIds = new Set(players.filter(function (p) { return p.state === 'ready'; }).map(function (p) { return p.id; }));
@@ -782,6 +787,9 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: 'id=eq.' + sid }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'session_players', filter: 'session_id=eq.' + sid }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches', filter: 'session_id=eq.' + sid }, scheduleRefresh)
+      .on('broadcast', { event: 'rtc-signal' }, function (msg) {
+        if (msg && msg.payload) handleRtcSignal(msg.payload);
+      })
       .on('presence', { event: 'sync' }, function () {
         try {
           var st = channel.presenceState() || {};
@@ -979,7 +987,7 @@
       '<div class="match-head"><div><p class="eyebrow-small">Your match</p><h2>You <span class="vs-small">vs</span> ' + esc(oppName) + '</h2></div>' +
       '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span></div>' +
       '<div class="match-body">' +
-        '<div class="match-side-card">' + contactHtml + '</div>' +
+        '<div class="match-side-card">' + contactHtml + '<div class="ping-panel" id="pingPanel">' + pingPanelHtml() + '</div></div>' +
         '<div class="score-zone">' + scoreHtml + '</div>' +
       '</div>' +
       (isHost() ? '<div class="match-foot">' +
@@ -1309,6 +1317,297 @@
     refreshLobby({ silent: true });
   }
 
+  /* ---------------------------------------------------------------- peer connection check (WebRTC) */
+  function pingPanelHtml() {
+    var m = state.myMatch;
+    if (!m) return '';
+    var p = state.ping, res = state.pingResult;
+    var html = '<span class="field-label">Connection check</span>';
+    if (p && p.matchId === m.id && (p.status === 'connecting' || p.status === 'measuring')) {
+      var label = p.status === 'measuring' ? 'Measuring ping…' : 'Connecting to opponent…';
+      html += '<div class="ping-row"><span class="spinner spinner--sm" aria-hidden="true"></span><span class="ping-text">' + label + '</span></div>';
+      if (p.role === 'responder' && p.status === 'connecting') html += '<span class="ping-help">Opponent started the check. Keep this page open.</span>';
+      return html;
+    }
+    if (res && res.matchId === m.id) {
+      if (res.error) {
+        return html + '<div class="ping-row"><span class="ping-error">' + esc(res.error) + '</span></div>' +
+          '<button type="button" class="btn-mini" data-action="start-ping">Try again</button>';
+      }
+      var qual = res.avg < 60 ? 'good' : res.avg < 120 ? 'fair' : 'poor';
+      var word = qual === 'good' ? 'Good' : qual === 'fair' ? 'Fair' : 'High';
+      return html + '<div class="ping-row"><span class="ping-badge ping-badge--' + qual + '">' + res.avg + ' ms</span>' +
+        '<span class="ping-text">avg · ' + res.min + '–' + res.max + ' ms · jitter ' + res.jitter + ' ms · ' + word + '</span></div>' +
+        '<button type="button" class="btn-mini" data-action="start-ping">Check again</button>';
+    }
+    return html + '<p class="ping-help">Measure browser-to-browser latency to your opponent. Both players need this page open.</p>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-action="start-ping">Check connection</button>';
+  }
+  function updatePingPanel() {
+    var el = document.getElementById('pingPanel');
+    if (el) el.innerHTML = pingPanelHtml();
+  }
+  function closeRtcResources(p) {
+    if (!p) return;
+    ['pingTimer', 'finishTimer', 'timeoutTimer', 'closeTimer'].forEach(function (k) {
+      if (p[k]) { window.clearInterval(p[k]); window.clearTimeout(p[k]); p[k] = null; }
+    });
+    try { if (p.dc && p.dc.readyState !== 'closed') p.dc.close(); } catch (e) { /* ignore */ }
+    try { if (p.pc) p.pc.close(); } catch (e) { /* ignore */ }
+    p.pc = null; p.dc = null;
+  }
+  function cleanupPing(clearResult) {
+    var p = state.ping;
+    state.ping = null;
+    if (p) closeRtcResources(p);
+    if (clearResult) state.pingResult = null;
+    updatePingPanel();
+  }
+  function failPing(p, message) {
+    if (state.ping !== p) return;
+    state.ping = null;
+    closeRtcResources(p);
+    state.pingResult = { matchId: p.matchId, error: message, at: Date.now() };
+    updatePingPanel();
+  }
+  function sendRtcSignal(p, kind, data) {
+    if (!state.channel) return Promise.reject(new Error('No realtime channel.'));
+    return state.channel.send({
+      type: 'broadcast', event: 'rtc-signal',
+      payload: { matchId: p.matchId, from: state.user.id, to: p.peer, kind: kind, data: data }
+    });
+  }
+  function newRtcPeer(p) {
+    var pc = new RTCPeerConnection({
+      iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }],
+      iceCandidatePoolSize: 2
+    });
+    p.pc = pc;
+    pc.onicecandidate = function (ev) {
+      if (ev.candidate) {
+        var cand = ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate;
+        sendRtcSignal(p, 'ice', cand).catch(function () { /* ignore */ });
+      }
+    };
+    pc.onconnectionstatechange = function () {
+      if (state.ping !== p || !pc) return;
+      if (pc.connectionState === 'failed') {
+        failPing(p, 'Could not open a direct connection. One player may be behind a strict NAT.');
+      }
+    };
+    return pc;
+  }
+  function addRtcIce(p, cand) {
+    if (!cand || !p || !p.pc) return;
+    if (p.pc.remoteDescription && p.pc.remoteDescription.type) {
+      p.pc.addIceCandidate(cand).catch(function () { /* ignore */ });
+    } else {
+      p.pendingIce.push(cand);
+    }
+  }
+  function flushRtcIce(p) {
+    var list = p.pendingIce.slice();
+    p.pendingIce = [];
+    return list.reduce(function (chain, cand) {
+      return chain.then(function () {
+        if (!p.pc) return null;
+        return p.pc.addIceCandidate(cand).catch(function () { /* ignore */ });
+      });
+    }, Promise.resolve());
+  }
+  function attachRtcChannel(p, dc) {
+    p.dc = dc;
+    dc.onopen = function () {
+      if (state.ping !== p) return;
+      if (p.timeoutTimer) { window.clearTimeout(p.timeoutTimer); p.timeoutTimer = null; }
+      p.status = 'measuring';
+      updatePingPanel();
+      startPingLoop(p);
+    };
+    dc.onmessage = function (ev) {
+      if (state.ping === p) handlePingMessage(p, ev.data);
+    };
+    dc.onclose = function () {
+      if (state.ping === p && p.status === 'measuring') finishPing(p);
+    };
+    dc.onerror = function () {
+      if (state.ping === p && p.status === 'measuring') failPing(p, 'Connection dropped during the ping check.');
+    };
+  }
+  function startPingLoop(p) {
+    if (!p || !p.dc) return;
+    if (p.pingTimer) { window.clearInterval(p.pingTimer); p.pingTimer = null; }
+    if (p.finishTimer) { window.clearTimeout(p.finishTimer); p.finishTimer = null; }
+    p.nextId = 1; p.sentCount = 0; p.rtts = []; p.sent = new Map();
+    p.status = 'measuring';
+    updatePingPanel();
+    p.pingTimer = window.setInterval(function () {
+      if (state.ping !== p) return;
+      if (p.sentCount >= 8) return;
+      var id = p.nextId++;
+      var now = performance.now();
+      p.sent.set(id, now);
+      p.sentCount++;
+      try { p.dc.send(JSON.stringify({ type: 'ping', id: id, t: now })); } catch (e) { /* ignore */ }
+      if (p.sentCount >= 8) {
+        window.clearInterval(p.pingTimer); p.pingTimer = null;
+        p.finishTimer = window.setTimeout(function () {
+          if (state.ping === p && p.status === 'measuring') finishPing(p);
+        }, 2000);
+      }
+    }, 180);
+  }
+  function handlePingMessage(p, data) {
+    var msg;
+    try { msg = JSON.parse(data); } catch (e) { return; }
+    if (msg.type === 'ping') {
+      try { p.dc.send(JSON.stringify({ type: 'pong', id: msg.id, t: msg.t })); } catch (e) { /* ignore */ }
+    } else if (msg.type === 'pong') {
+      var sentAt = p.sent.get(msg.id);
+      if (sentAt == null) return;
+      p.sent.delete(msg.id);
+      p.rtts.push(performance.now() - sentAt);
+      if (p.sentCount >= 8 && p.sent.size === 0) finishPing(p);
+    }
+  }
+  function finishPing(p) {
+    if (state.ping !== p || p.status === 'done') return;
+    if (p.pingTimer) { window.clearInterval(p.pingTimer); p.pingTimer = null; }
+    if (p.finishTimer) { window.clearTimeout(p.finishTimer); p.finishTimer = null; }
+    if (p.timeoutTimer) { window.clearTimeout(p.timeoutTimer); p.timeoutTimer = null; }
+    var rtts = p.rtts.slice();
+    if (rtts.length < 3) {
+      failPing(p, 'Ping check timed out before enough replies arrived.');
+      return;
+    }
+    var min = Math.min.apply(null, rtts), max = Math.max.apply(null, rtts);
+    var sum = rtts.reduce(function (a, b) { return a + b; }, 0);
+    var avg = sum / rtts.length;
+    var jitter = 0;
+    if (rtts.length > 1) {
+      for (var i = 1; i < rtts.length; i++) jitter += Math.abs(rtts[i] - rtts[i - 1]);
+      jitter /= (rtts.length - 1);
+    }
+    p.status = 'done';
+    state.pingResult = {
+      matchId: p.matchId, avg: Math.round(avg), min: Math.round(min), max: Math.round(max),
+      jitter: Math.round(jitter), count: rtts.length, at: Date.now()
+    };
+    updatePingPanel();
+    p.closeTimer = window.setTimeout(function () {
+      if (state.ping === p) {
+        closeRtcResources(p);
+        state.ping = null;
+        updatePingPanel();
+      }
+    }, 3000);
+  }
+  function startConnectionCheck() {
+    if (typeof RTCPeerConnection === 'undefined') {
+      toast('This browser does not support WebRTC, so the peer ping cannot run.', 'error');
+      return;
+    }
+    var m = state.myMatch;
+    if (!m) return;
+    if (!state.channel || state.channel.state !== 'joined') {
+      toast('Connection is still setting up — try again in a moment.', 'error');
+      return;
+    }
+    if (state.ping) cleanupPing(true); else if (state.pingResult) state.pingResult = null;
+    var p = {
+      matchId: m.id, peer: opponentUserId(m), role: 'initiator', pc: null, dc: null,
+      pendingIce: [], sent: new Map(), rtts: [], nextId: 1, sentCount: 0, status: 'connecting',
+      pingTimer: null, finishTimer: null, timeoutTimer: null, closeTimer: null
+    };
+    state.ping = p;
+    updatePingPanel();
+    try {
+      var pc = newRtcPeer(p);
+      var dc = pc.createDataChannel('ping', { ordered: true });
+      attachRtcChannel(p, dc);
+      p.timeoutTimer = window.setTimeout(function () {
+        if (state.ping === p && p.status === 'connecting') {
+          failPing(p, 'No answer from opponent. Make sure their match page is open, then try again.');
+        }
+      }, 12000);
+      pc.createOffer().then(function (offer) {
+        if (state.ping !== p) return null;
+        var sendPromise = sendRtcSignal(p, 'offer', { type: offer.type, sdp: offer.sdp });
+        var localPromise = pc.setLocalDescription(offer);
+        return Promise.all([sendPromise, localPromise]);
+      }).catch(function () {
+        if (state.ping === p) failPing(p, 'Could not start the connection check.');
+      });
+    } catch (e) {
+      failPing(p, 'Could not start the connection check.');
+    }
+  }
+  function handleRtcOffer(msg) {
+    if (typeof RTCPeerConnection === 'undefined') return;
+    var existing = state.ping;
+    if (existing && existing.matchId === msg.matchId && existing.peer === msg.from && existing.role === 'initiator') {
+      if (state.user.id < msg.from) return;
+      cleanupPing(true);
+    } else if (existing) {
+      cleanupPing(true);
+    } else if (state.pingResult) {
+      state.pingResult = null;
+    }
+    var p = {
+      matchId: msg.matchId, peer: msg.from, role: 'responder', pc: null, dc: null,
+      pendingIce: [], sent: new Map(), rtts: [], nextId: 1, sentCount: 0, status: 'connecting',
+      pingTimer: null, finishTimer: null, timeoutTimer: null, closeTimer: null
+    };
+    state.ping = p;
+    updatePingPanel();
+    try {
+      var pc = newRtcPeer(p);
+      pc.ondatachannel = function (ev) {
+        if (state.ping === p) attachRtcChannel(p, ev.channel);
+      };
+      p.timeoutTimer = window.setTimeout(function () {
+        if (state.ping === p && p.status === 'connecting') failPing(p, 'Connection check timed out.');
+      }, 12000);
+      pc.setRemoteDescription(msg.data).then(function () {
+        return flushRtcIce(p);
+      }).then(function () {
+        return pc.createAnswer();
+      }).then(function (answer) {
+        if (state.ping !== p) return null;
+        var sendPromise = sendRtcSignal(p, 'answer', { type: answer.type, sdp: answer.sdp });
+        var localPromise = pc.setLocalDescription(answer);
+        return Promise.all([sendPromise, localPromise]);
+      }).catch(function () {
+        if (state.ping === p) failPing(p, 'Could not answer the connection check.');
+      });
+    } catch (e) {
+      failPing(p, 'Could not answer the connection check.');
+    }
+  }
+  function handleRtcAnswer(msg) {
+    var p = state.ping;
+    if (!p || p.role !== 'initiator' || p.matchId !== msg.matchId || p.peer !== msg.from || !p.pc) return;
+    if (p.pc.signalingState !== 'have-local-offer') return;
+    p.pc.setRemoteDescription(msg.data).then(function () {
+      return flushRtcIce(p);
+    }).catch(function () {
+      if (state.ping === p) failPing(p, 'Could not complete the connection handshake.');
+    });
+  }
+  function handleRtcSignal(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (!state.myMatch || msg.matchId !== state.myMatch.id) return;
+    if (msg.to !== state.user.id) return;
+    if (msg.from === state.user.id) return;
+    if (msg.from !== opponentUserId(state.myMatch)) return;
+    if (msg.kind === 'offer') handleRtcOffer(msg);
+    else if (msg.kind === 'answer') handleRtcAnswer(msg);
+    else if (msg.kind === 'ice') {
+      var p = state.ping;
+      if (p && p.matchId === msg.matchId && p.peer === msg.from) addRtcIce(p, msg.data);
+    }
+  }
+
   /* ---------------------------------------------------------------- host result dialog */
   function showResultError(msg) {
     var el = $('#resultError');
@@ -1516,6 +1815,9 @@
     switch (action) {
       case 'open-profile':
         openProfileDialog({ required: false });
+        return;
+      case 'start-ping':
+        startConnectionCheck();
         return;
       case 'copy-code':
         copyText(state.session ? state.session.code : '', 'Session code copied.');
