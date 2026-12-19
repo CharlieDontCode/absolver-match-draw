@@ -810,6 +810,37 @@ html{zoom:1.1;scrollbar-color:#b8aa94 transparent}
   .match-popup-copy strong{font-size:14px}
   .dialog,.dialog--wide{width:calc((100vw - 14px)/1.1)}
 }
+/* ============================================================ LEGAL PAGES */
+.footer-legal{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:2px;font-size:10.5px;color:var(--muted-2)}
+.footer-legal a{color:var(--gold-dark);text-decoration:underline;text-underline-offset:2px}
+.footer-legal a:hover{color:var(--ink)}
+.legal-body .brand{text-decoration:none;color:#f3eee4}
+.legal-body .brand:hover .brand-bottom{color:var(--gold-light)}
+.legal-wrap{width:min(880px,calc(100% - clamp(24px,4.4vw,56px)));margin:0 auto;padding:clamp(26px,4vw,46px) 0 56px}
+.legal-wrap .eyebrow{color:var(--gold-dark);margin-bottom:12px}
+.legal-title{font-family:var(--body);font-weight:800;font-size:clamp(2rem,4.4vw,2.85rem);line-height:1.05;letter-spacing:-.03em;color:var(--ink);margin:0 0 8px}
+.legal-meta{font:500 10.5px/1.5 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:18px}
+.legal-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:14px}
+.legal-nav a{font-size:12px;font-weight:700;color:var(--muted);text-decoration:none;border-bottom:1px solid transparent;padding-bottom:2px}
+.legal-nav a:hover,.legal-nav a.is-current{color:var(--ink);border-color:var(--gold-dark)}
+.legal-card{padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:22px;line-height:1.65;color:var(--text)}
+.legal-card section{display:flex;flex-direction:column;gap:7px}
+.legal-card h2{font-size:16px;font-weight:800;letter-spacing:-.015em;line-height:1.25;color:var(--ink);margin:0}
+.legal-card p,.legal-card li{font-size:13px;line-height:1.68;color:#3b352e}
+.legal-card ul{list-style:disc;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.legal-card a{color:var(--gold-dark);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.legal-card a:hover{color:var(--ink)}
+.legal-card strong{color:var(--ink);font-weight:800}
+.legal-note{padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--card-2);font-size:12px!important;color:var(--muted)!important}
+.legal-footer-links{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-top:18px;font-size:11px;color:var(--muted)}
+.legal-footer-links a{color:var(--gold-dark);text-decoration:underline;text-underline-offset:2px}
+.legal-footer-links a:hover{color:var(--ink)}
+@media (max-width:520px){
+  .legal-card{padding:17px 15px}
+  .legal-card h2{font-size:15px}
+  .legal-title{font-size:2rem}
+}
+
 /* ============================================================ DISCORD ACTIVITY COMPACT VIEW */
 .activity-view-btn{appearance:none;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(226,196,141,.4);background:rgba(226,196,141,.12);color:var(--gold-light);font:700 11px/1 var(--body);letter-spacing:.02em;white-space:nowrap;flex:none;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s}
 .activity-view-btn:hover{background:rgba(226,196,141,.24);border-color:rgba(226,196,141,.7);color:#fff}

@@ -57,6 +57,8 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 
 ```
 index.html                         single-page app shell
+privacy.html                       Privacy Policy page
+terms.html                         Terms of Service page
 styles.css                         responsive UI
 app.js                             lobby, realtime, actions, dialogs
 activity-bridge.js                 Discord Activity handshake, OAuth and session bridge
@@ -67,6 +69,7 @@ vendor/discord-embedded-app-sdk.js Discord Embedded App SDK 2.5.0 (vendored, MIT
 assets/fonts/                      local web fonts (Manrope, Instrument Serif, IBM Plex Mono, Bodoni Moda)
 assets/logo.png                    site brand mark (top bar)
 assets/favicon.png                 favicon badge using the brand mark
+assets/app-icon.png                512×512 square app/Activity icon (Discord upload)
 assets/masks/                      mask icons extracted from the Absolver Wiki (Fextralife) + manifest.json
 assets/pattern-triangles.webp      faint tiled site/hero texture
 supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
@@ -179,6 +182,7 @@ Anonymous auth is scoped to the origin, so `localhost:8769` and the live GitHub 
 - Original single-file `match_draw.html` rules (first to 3, session records) adapted into this room-based lobby; rooms can choose first to 1–10, manual pairing is now host-selected, and automatic pairing uses rematch-aware hidden-Elo matching.
 - Backend by [Supabase](https://supabase.com/); client library `@supabase/supabase-js` 2.120.1 (MIT).
 - Typefaces: Manrope, Bodoni Moda, Instrument Serif (hero title only), IBM Plex Mono (SIL Open Font License).
-- Site logo mark supplied by the project owner (`assets/logo.png`; favicon derived from it).
+- Site logo mark supplied by the project owner (`assets/logo.png`; favicon and 512×512 app icon derived from it).
+- Legal pages (`privacy.html`, `terms.html`) list the Absolver Academy Discord and GitHub issues as privacy/abuse contact channels.
 - Mask icons extracted from the [Absolver Wiki Armor/Masks list](https://absolver.wiki.fextralife.com/Armor) (Fextralife) for use as profile pictures in this unofficial fan project. Absolver is © Sloclap / Devolver Digital.
 - Site visual direction inspired by [absolvergame.com](https://www.absolvergame.com/); footer icon strip links the Absolver Academy Discord (`https://discord.gg/tJBX997H5K`).
