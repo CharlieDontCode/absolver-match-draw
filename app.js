@@ -620,9 +620,13 @@
     var androidPhone = /Android.*Mobile/i.test(ua);
     var touch = false;
     try { touch = window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { touch = false; }
-    // Move the bar to the bottom only for phone-sized/mobile users; desktop
-    // Activity windows and tablets keep the top bar.
-    var bottom = iOSPhone || androidPhone || (touch && window.innerWidth <= 640);
+    var touchPoints = navigator.maxTouchPoints || 0;
+    var screenMin = Math.min(window.screen && window.screen.width || 9999, window.screen && window.screen.height || 9999);
+    var phoneScreen = screenMin > 0 && screenMin <= 500;
+    // Move the bar to the bottom only for phones. Some Discord iOS webviews
+    // report desktop-like user agents / pointer media, so also use screen size
+    // and touch support instead of relying on the UA alone.
+    var bottom = iOSPhone || androidPhone || phoneScreen || (touchPoints > 0 && window.innerWidth <= 1024) || (touch && window.innerWidth <= 640);
     document.body.classList.toggle('activity-bottom-bar', bottom);
     var bar = $('.topbar');
     if (bar && bottom) {
@@ -630,13 +634,14 @@
     } else {
       root.style.removeProperty('--activity-bar-h');
     }
-    if (bottom && (iOS || androidPhone)) {
+    if (bottom && (iOS || iOSPhone || androidPhone || phoneScreen || touch)) {
       var portrait = window.innerHeight >= window.innerWidth;
       var cs = getComputedStyle(root);
       var discordTop = parseFloat(cs.getPropertyValue('--discord-safe-area-inset-top')) || 0;
       // Discord's mobile Activity webview can report no safe-area variables;
       // reserve a dark strip behind the status bar / Dynamic Island.
-      var fallback = iOS ? 59 : 32;
+      var isAndroid = /Android/i.test(ua);
+      var fallback = isAndroid ? 32 : 59;
       var top = portrait ? Math.max(discordTop, fallback) : discordTop;
       root.style.setProperty('--activity-top-safe', top + 'px');
     } else if (bottom) {
@@ -674,6 +679,9 @@
       applyActivityView();
       if (isActivity) {
         window.addEventListener('resize', syncActivityBarHeight);
+        window.addEventListener('orientationchange', syncActivityBarHeight);
+        window.addEventListener('pageshow', syncActivityBarHeight);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', syncActivityBarHeight);
         if (window.ResizeObserver && $('.topbar')) {
           try { new ResizeObserver(syncActivityBarHeight).observe($('.topbar')); } catch (e) { /* ignore */ }
         }
