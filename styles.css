@@ -810,6 +810,17 @@ html{zoom:1.1;scrollbar-color:#b8aa94 transparent}
   .match-popup-copy strong{font-size:14px}
   .dialog,.dialog--wide{width:calc((100vw - 14px)/1.1)}
 }
+/* ============================================================ MOBILE SAFE AREAS (iOS / DISCORD ACTIVITY) */
+.topbar{padding-top:env(safe-area-inset-top, 0px)}
+@media (max-width:520px){
+  .match-popup{
+    left:calc(10px + env(safe-area-inset-left, 0px));
+    right:calc(10px + env(safe-area-inset-right, 0px));
+    bottom:calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast{bottom:calc(20px + env(safe-area-inset-bottom, 0px))}
+}
+
 /* ============================================================ LEGAL PAGES */
 .footer-legal{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:2px;font-size:10.5px;color:var(--muted-2)}
 .footer-legal a{color:var(--gold-dark);text-decoration:underline;text-underline-offset:2px}
