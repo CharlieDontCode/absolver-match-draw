@@ -12,6 +12,7 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 ## What it does
 
 - **Create or join a session** with a 6-character code or invite link.
+- **Duplicate names get numbered automatically** — if `Alex` is already in the lobby, the next `Alex` joins as `Alex (1)`, then `Alex (2)`, and so on. This applies to players joining by code and to seats the host adds by invite.
 - **Persistent local player profile** — display name and optional Steam friend code (saved to your browser identity; no email or password).
 - **Two matchmaking modes** (host switch):
   - **Manual** — players press **Ready**; the host clicks **Draw pair** for a random pair, or selects two Ready players and presses **Pair selected**.
@@ -20,6 +21,8 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 - **Host controls:** switch mode, draw/pair, add a named invite seat with a claim code/link, move players to the Breakroom and back, remove players, make another player host, void matches (with an optional reason), end the session.
 - **Your match panel:** opponent name, opponent's Steam friend code (only shown to the matched opponent while the match is active), score entry.
 - **Two-player score confirmation:** both players submit their own and the opponent's score. Matching entries confirm the match; different entries become **Score mismatch** so both can correct and resubmit. First to 3 (valid winning scores: 3–0, 3–1, 3–2).
+- **Host result confirmation / override:** the host can click **Set result** (active match), **Confirm result** (score mismatch), or **Edit** (confirmed match in history) to enter or alter the final score. This resolves disputes, finalizes a match early, or corrects a confirmed score; standings recalculate immediately and the result is marked as confirmed by the host.
+- **Voluntary breakroom:** any player can press **Take a break** to move themselves to the Breakroom and **I’m back** to return. The host can also move players to the Breakroom or bring them back.
 - **History & standings:** current session standings, session history in the lobby, and past-session history from the home screen with match detail dialogs. Hosts can download a session CSV.
 - **Live presence:** online count using Realtime Presence; lobby state updates over Postgres Changes, with a polling fallback.
 - **Breakroom:** players on a break stay in the room and show in the Breakroom list but cannot be matched.
@@ -50,6 +53,7 @@ config.js                          public Supabase URL + publishable key
 vendor/supabase.js                 Supabase JS client (vendored)
 assets/fonts/                      local web fonts
 supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
+supabase/migrations/0002_names_and_host_results.sql  numbered names, host result override, soft contact close
 .nojekyll                          serve files as-is on GitHub Pages
 ```
 
@@ -57,10 +61,11 @@ supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Enable **Authentication → Providers → Anonymous sign-ins**.
-4. Put the project URL and **publishable key** into `config.js`.
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql) the same way. (Both are already applied to this project; run them in order for a fresh project.)
+4. Enable **Authentication → Providers → Anonymous sign-ins**.
+5. Put the project URL and **publishable key** into `config.js`.
 
-If you deploy your own copy with a different Supabase project, do those four steps; no other backend is required.
+If you deploy your own copy with a different Supabase project, do those steps; no other backend is required.
 
 ## Security model
 
@@ -69,9 +74,10 @@ If you deploy your own copy with a different Supabase project, do those four ste
   - Host-only actions verify `sessions.host_id = auth.uid()`.
   - Ready / break / leave check the caller's own seat.
   - Only the two players in a match can submit its score.
-  - A match completes only when both players' submitted scores agree.
-  - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. Friend codes are never broadcast or shown in history.
+  - A match completes only when both players' submitted scores agree, unless the session host confirms or alters the result through `api_host_set_result` (validated against the same first-to-3 rule).
+  - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. The lookup returns nothing once the match closes. Friend codes are never broadcast or shown in history.
 - Pairing uses row locks on the session row, so simultaneous Ready presses or draw clicks cannot double-pair players.
+- Seat names are made unique per session inside the same transaction: the first `Alex` stays `Alex`, the next becomes `Alex (1)`, then `Alex (2)`, trimming the base name when needed to stay within 24 characters.
 - Removed players remain blocked by `user_id`; they need a new invite to return. The host can add an invite by name and share its claim code or link.
 - Anonymous identities are stored in browser localStorage. Clearing site data starts a fresh identity; Phase 2 adds Steam sign-in for cross-device identity.
 
@@ -82,7 +88,7 @@ If you deploy your own copy with a different Supabase project, do those four ste
 | `profiles` | Private per-user display name + friend code. |
 | `sessions` | Live/ended lobby: code, name, host, mode, first-to target. |
 | `session_players` | Seats in a lobby: state (`pool`, `ready`, `break`, `matched`, `invited`, `left`, `removed`), invite code, ready timestamp. |
-| `matches` | Match records: players, status (`active`, `disputed`, `completed`, `voided`), final score, winner, void fields. |
+| `matches` | Match records: players, status (`active`, `disputed`, `completed`, `voided`), final score, winner, void fields, and `confirmed_by` / `confirmed_at` when a host sets or alters the result. |
 | `match_submissions` | Each player's private score entry while a match is active. |
 
 Session standings are computed from confirmed matches only; voided matches stay visible in history but never count.

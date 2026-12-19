@@ -251,6 +251,33 @@
   </form>
 </dialog>
 
+<dialog class="dialog" id="resultDialog" aria-labelledby="resultTitle">
+  <form class="dialog-card" id="resultForm" novalidate autocomplete="off">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow-small">Host</p>
+        <h2 id="resultTitle">Set match result</h2>
+        <p class="dialog-sub" id="resultSub"></p>
+      </div>
+      <button type="button" class="icon-btn" data-close-dialog="resultDialog" aria-label="Close result editor">×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-note">Set the final score. Saving confirms the result, updates standings, and returns players to the pool if the match was still active.</p>
+      <div class="score-inputs result-inputs">
+        <label class="score-field"><span id="resultNameA">Player A</span><input id="resultScoreA" type="number" min="0" max="99" step="1" inputmode="numeric" autocomplete="off" aria-label="Score for player A"></label>
+        <span class="score-dash" aria-hidden="true">–</span>
+        <label class="score-field"><span id="resultNameB">Player B</span><input id="resultScoreB" type="number" min="0" max="99" step="1" inputmode="numeric" autocomplete="off" aria-label="Score for player B"></label>
+      </div>
+      <p class="score-hint" id="resultHint">First to 3.</p>
+      <p class="form-error" id="resultError" role="alert" hidden></p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" data-close-dialog="resultDialog">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="resultSaveBtn">Confirm result</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="dialog dialog--wide" id="matchDialog" aria-labelledby="matchDialogTitle">
   <div class="dialog-card">
     <div id="matchDialogBody"></div>

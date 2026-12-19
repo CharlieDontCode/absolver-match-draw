@@ -68,6 +68,7 @@
     historySession: null,
     matchLookup: new Map(),
     confirmResolve: null,
+    resultMatchId: null,
     toastTimer: null,
     booted: false
   };
@@ -322,16 +323,27 @@
     } catch (e) { /* ignore */ }
     return null;
   }
+  async function joinAndEnter(data) {
+    if (data && data.seat_name && state.profile && data.seat_name.toLowerCase() !== state.profile.display_name.toLowerCase()) {
+      toast('Name already in use — you joined as ' + data.seat_name + '.');
+    }
+    await enterLobby(data.id);
+  }
   async function consumePendingAction() {
     var p = state.pendingAction;
     if (!p) return false;
     state.pendingAction = null;
     try {
       var data;
-      if (p.type === 'join') data = await rpc('api_join_session', { p_code: p.code });
-      else data = await rpc('api_claim_invite', { p_invite_code: p.code });
-      clearUrl();
-      await enterLobby(data.id);
+      if (p.type === 'join') {
+        data = await rpc('api_join_session', { p_code: p.code });
+        clearUrl();
+        await joinAndEnter(data);
+      } else {
+        data = await rpc('api_claim_invite', { p_invite_code: p.code });
+        clearUrl();
+        await enterLobby(data.id);
+      }
       return state.route === 'lobby';
     } catch (e) {
       clearUrl();
@@ -573,6 +585,7 @@
     state.draftMatchId = null;
     state.lastMatchId = null;
     state.refreshSeq++;
+    state.resultMatchId = null;
     document.title = 'Match Draw — Absolver community matchmaking';
   }
   function loseLobby(message, kind) {
@@ -969,7 +982,9 @@
         '<div class="match-side-card">' + contactHtml + '</div>' +
         '<div class="score-zone">' + scoreHtml + '</div>' +
       '</div>' +
-      (isHost() ? '<div class="match-foot"><button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button></div>' : '') +
+      (isHost() ? '<div class="match-foot">' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="host-result" data-match-id="' + esc(m.id) + '">' + (disputed ? 'Confirm result' : 'Set result') + '</button>' +
+        '<button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button></div>' : '') +
       '</section>';
   }
   function renderFloor() {
@@ -1096,11 +1111,14 @@
   function renderHistoryItem(m, opts) {
     opts = opts || {};
     var sc = matchScoreDisplay(m);
-    var showVoid = opts.hostControls && isHost() && state.session && state.session.status === 'live' && m.status !== 'voided';
+    var hostLive = !!(opts.hostControls && isHost() && state.session && state.session.status === 'live');
+    var showResult = hostLive && m.status !== 'voided';
+    var showVoid = hostLive && m.status !== 'voided';
     return '<div class="hist-item" data-action="open-match" data-match-id="' + esc(m.id) + '" role="button" tabindex="0" aria-label="Open match details: ' + esc(m.a_name) + ' vs ' + esc(m.b_name) + '">' +
       '<div class="hist-main"><div class="hist-players">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
       '<div class="hist-meta">' + esc(matchStatusLabel(m.status)) + ' · ' + fmtDate(m.created_at) + '</div></div>' +
       '<span class="hist-score' + (sc.dim ? ' is-dim' : '') + '">' + esc(sc.text) + '</span>' +
+      (showResult ? '<button type="button" class="btn-mini" data-action="host-result" data-match-id="' + esc(m.id) + '">' + (m.status === 'completed' ? 'Edit' : 'Result') + '</button>' : '') +
       (showVoid ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
       '</div>';
   }
@@ -1229,7 +1247,7 @@
       try {
         var sess = await rpc('api_join_session', { p_code: code });
         $('#joinCode').value = '';
-        await enterLobby(sess.id);
+        await joinAndEnter(sess);
       } catch (e) { toast(formatError(e), 'error'); }
     }, 'Joining…');
   }
@@ -1291,6 +1309,61 @@
     refreshLobby({ silent: true });
   }
 
+  /* ---------------------------------------------------------------- host result dialog */
+  function showResultError(msg) {
+    var el = $('#resultError');
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.textContent = msg; el.hidden = false;
+  }
+  function openResultDialog(matchId) {
+    var m = state.matchLookup.get(matchId);
+    if (!m || !isHost() || !state.session) return;
+    state.resultMatchId = m.id;
+    $('#resultSub').textContent = [sessionNameFor(m.session_id), matchStatusLabel(m.status)].filter(Boolean).join(' · ');
+    $('#resultNameA').textContent = m.a_name;
+    $('#resultNameB').textContent = m.b_name;
+    $('#resultScoreA').setAttribute('aria-label', 'Score for ' + m.a_name);
+    $('#resultScoreB').setAttribute('aria-label', 'Score for ' + m.b_name);
+    $('#resultScoreA').value = m.score_a != null ? String(m.score_a) : '';
+    $('#resultScoreB').value = m.score_b != null ? String(m.score_b) : '';
+    $('#resultTitle').textContent = m.status === 'completed' ? 'Alter match result' : (m.status === 'disputed' ? 'Confirm match result' : 'Set match result');
+    $('#resultSaveBtn').textContent = m.status === 'completed' ? 'Save new result' : 'Confirm result';
+    var race = state.session.race_to;
+    $('#resultHint').textContent = 'First to ' + race + '. Winning score must be ' + race + ' with the opponent below ' + race + '.';
+    showResultError('');
+    showDialog('resultDialog');
+    window.setTimeout(function () { $('#resultScoreA').focus(); }, 40);
+  }
+  async function saveResultFromForm(ev) {
+    ev.preventDefault();
+    var m = state.matchLookup.get(state.resultMatchId);
+    if (!m) { closeDialog('resultDialog'); return; }
+    var rawA = $('#resultScoreA').value.trim(), rawB = $('#resultScoreB').value.trim();
+    if (!/^\d+$/.test(rawA) || !/^\d+$/.test(rawB)) {
+      showResultError('Enter whole-number scores for both players.');
+      (rawA ? $('#resultScoreB') : $('#resultScoreA')).focus();
+      return;
+    }
+    var a = parseInt(rawA, 10), b = parseInt(rawB, 10);
+    var race = state.session ? state.session.race_to : 3;
+    if (!((a === race && b < race) || (b === race && a < race))) {
+      showResultError('First to ' + race + ': winning score must be ' + race + ' with the opponent below ' + race + '.');
+      return;
+    }
+    showResultError('');
+    var btn = $('#resultSaveBtn');
+    var data = await withBusyButton(btn, async function () {
+      try {
+        return await rpc('api_host_set_result', { p_match_id: m.id, p_score_a: a, p_score_b: b });
+      } catch (e) { showResultError(formatError(e)); return null; }
+    }, 'Saving…');
+    if (!data) return;
+    closeDialog('resultDialog');
+    if (dialogIsOpen('matchDialog')) closeDialog('matchDialog');
+    await refreshLobby({ silent: true });
+    toast('Match result confirmed.');
+  }
+
   /* ---------------------------------------------------------------- match + history dialogs */
   async function openMatchDialog(matchId) {
     var m = state.matchLookup.get(matchId);
@@ -1325,11 +1398,14 @@
     if (winner) rows.push(['Winner', winner]);
     rows.push(['Started', fmtDate(m.created_at)]);
     if (m.completed_at) rows.push(['Completed', fmtDate(m.completed_at)]);
+    if (m.confirmed_by) rows.push(['Confirmed by', 'Host' + (m.confirmed_at ? ' · ' + fmtDate(m.confirmed_at) : '')]);
     if (m.voided_at) rows.push(['Voided', fmtDate(m.voided_at)]);
     var detailHtml = rows.map(function (r) {
       return '<div class="detail-row"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
     }).join('');
     var canVoid = isHost() && state.session && state.session.status === 'live' && m.session_id === state.lobbyId && m.status !== 'voided';
+    var canHostResult = canVoid;
+    var resultLabel = m.status === 'completed' ? 'Alter result' : (m.status === 'disputed' ? 'Confirm result' : 'Set result');
     var body =
       '<div class="dialog-head"><div><p class="eyebrow-small">Match details</p>' +
         '<h2 id="matchDialogTitle">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</h2>' +
@@ -1343,7 +1419,10 @@
         (detailHtml ? '<div class="detail-grid">' + detailHtml + '</div>' : '') +
         (m.void_reason ? '<div class="void-reason"><strong>Void reason</strong>' + esc(m.void_reason) + '</div>' : '') +
         scoreClaimsHtml(m, claims) +
-        (canVoid ? '<div class="match-foot"><button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button></div>' : '') +
+        ((canVoid || canHostResult) ? '<div class="match-foot">' +
+          (canHostResult ? '<button type="button" class="btn btn-outline btn-sm" data-action="host-result" data-match-id="' + esc(m.id) + '">' + resultLabel + '</button>' : '') +
+          (canVoid ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button>' : '') +
+          '</div>' : '') +
       '</div>';
     $('#matchDialogBody').innerHTML = body;
   }
@@ -1478,7 +1557,7 @@
         await act(target, async function () {
           var sess = await rpc('api_join_session', { p_code: joinCode });
           showHomeNotice('');
-          await enterLobby(sess.id);
+          await joinAndEnter(sess);
         });
         return;
       }
@@ -1610,6 +1689,9 @@
         });
         return;
       }
+      case 'host-result':
+        openResultDialog(target.dataset.matchId);
+        return;
       case 'void-match': {
         var vmId = target.dataset.matchId;
         if (!vmId) return;
@@ -1725,6 +1807,7 @@
     $('#refreshHomeBtn').addEventListener('click', refreshHome);
     $('#bootRetry').addEventListener('click', function () { location.reload(); });
     $('#inviteForm').addEventListener('submit', handleInviteSubmit);
+    $('#resultForm').addEventListener('submit', saveResultFromForm);
     $('#inviteCopyCode').addEventListener('click', function () {
       copyText($('#inviteResultCode').textContent, 'Claim code copied.');
     });
