@@ -55,6 +55,9 @@
     online: new Set(),
     channel: null,
     pollTimer: null,
+    tickTimer: null,
+    autoTickInFlight: false,
+    autoTickLast: 0,
     refreshSeq: 0,
     lobbyRefreshing: false,
     lobbyRefreshAgain: false,
@@ -567,6 +570,7 @@
   }
   function stopPoll() {
     if (state.pollTimer) { window.clearInterval(state.pollTimer); state.pollTimer = null; }
+    if (state.tickTimer) { window.clearInterval(state.tickTimer); state.tickTimer = null; }
     if (state.refreshTimer) { window.clearTimeout(state.refreshTimer); state.refreshTimer = null; }
   }
   function leaveLobbyLocal() {
@@ -593,6 +597,8 @@
     state.lastMatchId = null;
     state.refreshSeq++;
     state.resultMatchId = null;
+    state.autoTickInFlight = false;
+    state.autoTickLast = 0;
     document.title = 'Match Draw — Absolver community matchmaking';
   }
   function loseLobby(message, kind) {
@@ -827,6 +833,12 @@
         refreshLobby({ silent: true });
       }
     }, 12000);
+    state.tickTimer = window.setInterval(function () {
+      if (state.route === 'lobby' && state.session && document.visibilityState === 'visible') {
+        updateAutoCountdowns();
+        maybeAutoTick();
+      }
+    }, 500);
   }
   function renderOnlineOnly() {
     var el = document.getElementById('onlineCount');
@@ -849,12 +861,49 @@
         '<button type="button" class="icon-chip" data-action="copy-link">Copy link</button>' +
       '</div>' +
       '<span class="session-meta"><span class="live-dot"></span><span class="online-count" id="onlineCount">' + Math.max(state.online.size, 1) + ' online</span>' +
-        '<span class="meta-dot">·</span><span>' + (s.matchmaking_mode === 'auto' ? 'Automatic' : 'Manual draw') + '</span></span>';
+        '<span class="meta-dot">·</span><span' + (s.matchmaking_mode === 'auto' ? ' data-auto-countdown' : '') + '>' + (s.matchmaking_mode === 'auto' ? esc(autoCountdownLabel()) : 'Manual pairing') + '</span></span>';
+    updateAutoCountdowns();
   }
 
   /* ---------------------------------------------------------------- lobby rendering */
   function activeMatchList() {
     return state.matches.filter(function (m) { return m.status === 'active' || m.status === 'disputed'; });
+  }
+  function autoCountdownLabel() {
+    var s = state.session;
+    if (!s || s.matchmaking_mode !== 'auto') return 'Automatic';
+    var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
+    if (readyCount < 2) return 'Automatic · ' + readyCount + ' ready';
+    if (!s.auto_pair_at) return 'Pairing soon…';
+    var ms = new Date(s.auto_pair_at).getTime() - Date.now();
+    if (ms <= 0) return 'Pairing now…';
+    return 'Pairing in ' + Math.max(1, Math.ceil(ms / 1000)) + 's · ' + readyCount + ' ready';
+  }
+  function updateAutoCountdowns() {
+    var label = autoCountdownLabel();
+    $$('[data-auto-countdown]').forEach(function (el) { el.textContent = label; });
+  }
+  function maybeAutoTick() {
+    var s = state.session;
+    if (!s || s.matchmaking_mode !== 'auto' || state.route !== 'lobby' || state.autoTickInFlight) return;
+    var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
+    if (readyCount < 2) return;
+    var now = Date.now();
+    var deadline = s.auto_pair_at ? new Date(s.auto_pair_at).getTime() : null;
+    if (deadline !== null && deadline > now + 50) return;
+    if (now - state.autoTickLast < 1000) return;
+    state.autoTickLast = now;
+    state.autoTickInFlight = true;
+    rpc('api_auto_tick', { p_session_id: state.lobbyId }).then(function (data) {
+      state.autoTickInFlight = false;
+      if (state.route !== 'lobby' || !data) return;
+      var newAt = data.auto_pair_at ? new Date(data.auto_pair_at).getTime() : null;
+      if (data.paired > 0 || newAt !== deadline || (deadline === null && newAt !== null)) {
+        refreshLobby({ silent: true });
+      }
+    }).catch(function () {
+      state.autoTickInFlight = false;
+    });
   }
   function renderHostStrip() {
     if (!isHost()) return '';
@@ -862,27 +911,44 @@
     var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
     var selCount = state.selected.size;
     var modeButtons = '';
+    var optionsRow = '';
     if (mode === 'manual') {
       modeButtons =
-        '<button type="button" class="btn btn-gold btn-sm" data-action="draw-random"' + (readyCount < 2 ? ' disabled' : '') + '>Draw pair</button>' +
-        '<button type="button" class="btn btn-olight btn-sm" data-action="pair-selected"' + (selCount !== 2 ? ' disabled' : '') + '>Pair selected' + (selCount ? ' (' + selCount + '/2)' : '') + '</button>';
+        '<button type="button" class="btn btn-gold btn-sm" data-action="pair-selected"' + (selCount !== 2 ? ' disabled' : '') + '>Pair selected' + (selCount ? ' (' + selCount + '/2)' : '') + '</button>';
     } else {
-      modeButtons = '<span class="auto-note">' + readyCount + ' ready</span>';
+      modeButtons =
+        '<span class="auto-note" data-auto-countdown>' + esc(autoCountdownLabel()) + '</span>' +
+        '<button type="button" class="btn btn-gold btn-sm" data-action="pair-now"' + (readyCount < 2 ? ' disabled' : '') + '>Pair now</button>';
+      var preferNew = !!state.session.prefer_new_opponents;
+      var balanceElo = !!state.session.balance_elo;
+      var optHelp = preferNew && balanceElo
+        ? 'Fresh matchups first; hidden Elo breaks ties.'
+        : preferNew
+          ? 'Avoid rematches and favour players with fewer games.'
+          : balanceElo
+            ? 'Pair closest hidden ratings; new opponents are not prioritised.'
+            : 'Oldest Ready players are paired first.';
+      optionsRow = '<div class="host-options-row">' +
+        '<span class="host-label">Pairing logic</span>' +
+        '<button type="button" class="opt-chip' + (preferNew ? ' is-on' : '') + '" data-action="toggle-option" data-option="prefer_new" aria-pressed="' + preferNew + '">' + (preferNew ? '✓ ' : '') + 'New opponents first</button>' +
+        '<button type="button" class="opt-chip' + (balanceElo ? ' is-on' : '') + '" data-action="toggle-option" data-option="balance_elo" aria-pressed="' + balanceElo + '">' + (balanceElo ? '✓ ' : '') + 'Balance by hidden Elo</button>' +
+        '<span class="host-options-help">' + esc(optHelp) + '</span>' +
+      '</div>';
     }
     return '<section class="host-strip" aria-label="Host controls">' +
-      '<div class="host-strip-head"><div><p class="host-kicker">Host controls</p><h2>' + (mode === 'manual' ? 'Manual draw' : 'Automatic matchmaking') + '</h2></div><span class="host-pill">Host</span></div>' +
+      '<div class="host-strip-head"><div><p class="host-kicker">Host controls</p><h2>' + (mode === 'manual' ? 'Manual pairing' : 'Automatic queue') + '</h2></div><span class="host-pill">Host</span></div>' +
       '<div class="host-row">' +
         '<div class="mode-switch"><span class="host-label">Matching</span><div class="seg-dark" role="group" aria-label="Matchmaking mode">' +
           '<button type="button" class="seg-btn' + (mode === 'manual' ? ' is-active' : '') + '" data-action="set-mode" data-mode="manual" aria-pressed="' + (mode === 'manual') + '">Manual</button>' +
           '<button type="button" class="seg-btn' + (mode === 'auto' ? ' is-active' : '') + '" data-action="set-mode" data-mode="auto" aria-pressed="' + (mode === 'auto') + '">Automatic</button>' +
         '</div></div>' +
-        '<p class="host-mode-help">' + (mode === 'manual' ? 'Players press Ready; you draw the pair.' : 'Two Ready players are paired automatically.') + '</p>' +
+        '<p class="host-mode-help">' + (mode === 'manual' ? 'Select two Ready players, then pair them.' : 'Ready players join the queue, then pair when the timer ends.') + '</p>' +
         '<div class="host-actions">' +
           '<button type="button" class="btn btn-olight btn-sm" data-action="open-invite">+ Add player</button>' +
           modeButtons +
           '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="end-session">End session</button>' +
         '</div>' +
-      '</div></section>';
+      '</div>' + optionsRow + '</section>';
   }
   function friendInlineHtml() {
     var p = state.profile;
@@ -902,13 +968,13 @@
     var title, copy;
     if (s === 'ready') {
       title = 'Ready to play';
-      copy = mode === 'auto' ? 'You are in the queue. Two Ready players are paired instantly.' : 'You are on the Ready list. The host will draw a pair.';
+      copy = mode === 'auto' ? 'You are in the queue. Pairing runs when the countdown ends.' : 'You are on the Ready list. The host will pair Ready players by hand.';
     } else if (s === 'break') {
       title = 'On a break';
       copy = 'You will not be matched until you return to the pool.';
     } else {
       title = 'Not ready yet';
-      copy = mode === 'auto' ? 'Press Ready to join the queue. Two Ready players are paired instantly.' : 'Press Ready when you want the host to draw you.';
+      copy = mode === 'auto' ? 'Press Ready to join the queue. Ready players are paired when the countdown ends.' : 'Press Ready when you want the host to pair you.';
     }
     var actions = '';
     if (s === 'break') {
@@ -1033,15 +1099,17 @@
         actions.push('<button type="button" class="btn-mini" data-action="copy-invite-code" data-code="' + esc(p.invite_code || '') + '">Copy code</button>');
         actions.push('<button type="button" class="btn-mini" data-action="copy-invite-link" data-code="' + esc(p.invite_code || '') + '">Copy link</button>');
         actions.push('<button type="button" class="btn-mini danger" data-action="remove-player" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '">Remove</button>');
-      } else if (!self) {
+      } else {
         if (state.session.matchmaking_mode === 'manual' && p.state === 'ready') {
           var sel = state.selected.has(p.id);
           actions.push('<button type="button" class="btn-mini' + (sel ? ' is-selected' : '') + '" data-action="toggle-select" data-player-id="' + esc(p.id) + '" aria-pressed="' + sel + '">' + (sel ? 'Selected' : 'Select') + '</button>');
         }
-        if (p.state === 'pool' || p.state === 'ready') actions.push('<button type="button" class="btn-mini" data-action="break-player" data-player-id="' + esc(p.id) + '">Break</button>');
-        if (p.state === 'break') actions.push('<button type="button" class="btn-mini" data-action="return-player" data-player-id="' + esc(p.id) + '">Return</button>');
-        if (p.user_id) actions.push('<button type="button" class="btn-mini" data-action="make-host" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '">Make host</button>');
-        actions.push('<button type="button" class="btn-mini danger" data-action="remove-player" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '" data-matched="' + (p.state === 'matched' ? '1' : '0') + '">Remove</button>');
+        if (!self) {
+          if (p.state === 'pool' || p.state === 'ready') actions.push('<button type="button" class="btn-mini" data-action="break-player" data-player-id="' + esc(p.id) + '">Break</button>');
+          if (p.state === 'break') actions.push('<button type="button" class="btn-mini" data-action="return-player" data-player-id="' + esc(p.id) + '">Return</button>');
+          if (p.user_id) actions.push('<button type="button" class="btn-mini" data-action="make-host" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '">Make host</button>');
+          actions.push('<button type="button" class="btn-mini danger" data-action="remove-player" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '" data-matched="' + (p.state === 'matched' ? '1' : '0') + '">Remove</button>');
+        }
       }
     }
     var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm');
@@ -1183,6 +1251,8 @@
     renderSide();
     renderChat();
     renderAnnouncements();
+    updateAutoCountdowns();
+    maybeAutoTick();
     document.title = state.myMatch ? '● Match found · Match Draw' : 'Match Draw — Absolver community matchmaking';
     if (activeId) {
       var el = document.getElementById(activeId);
@@ -1995,18 +2065,43 @@
         var modeBeforeMatch = state.myMatch ? state.myMatch.id : null;
         await act(target, async function () {
           await rpc('api_set_mode', { p_session_id: state.lobbyId, p_mode: mode });
+          state.selected.clear();
           await refreshLobby({ silent: true });
           var modeAfterMatch = state.myMatch ? state.myMatch.id : null;
-          if (modeAfterMatch === modeBeforeMatch) toast(mode === 'auto' ? 'Automatic matchmaking on.' : 'Manual draw on.');
+          if (modeAfterMatch === modeBeforeMatch) toast(mode === 'auto' ? 'Automatic queue on.' : 'Manual pairing on.');
         });
         return;
       }
-      case 'draw-random': {
+      case 'pair-now': {
         await act(target, async function () {
-          await rpc('api_draw_match', { p_session_id: state.lobbyId });
-          state.selected.clear();
+          var res = await rpc('api_pair_ready_now', { p_session_id: state.lobbyId });
           await refreshLobby({ silent: true });
-          if (!state.myMatch) toast('Match drawn.');
+          if (res && res.paired > 0) {
+            if (!state.myMatch) toast('Paired ' + res.paired + (res.paired === 1 ? ' match.' : ' matches.'));
+          } else if (res) {
+            toast('No Ready players to pair.');
+          }
+        });
+        return;
+      }
+      case 'toggle-option': {
+        if (!isHost() || !state.session || state.session.matchmaking_mode !== 'auto') return;
+        var opt = target.dataset.option;
+        var newPrefer = !!state.session.prefer_new_opponents;
+        var newBalance = !!state.session.balance_elo;
+        if (opt === 'prefer_new') newPrefer = !newPrefer;
+        else if (opt === 'balance_elo') newBalance = !newBalance;
+        else return;
+        await act(target, async function () {
+          await rpc('api_set_matchmaking_options', {
+            p_session_id: state.lobbyId,
+            p_prefer_new: newPrefer,
+            p_balance_elo: newBalance
+          });
+          await refreshLobby({ silent: true });
+          toast(opt === 'prefer_new'
+            ? ('New opponents first ' + (newPrefer ? 'on.' : 'off.'))
+            : ('Hidden Elo balance ' + (newBalance ? 'on.' : 'off.')));
         });
         return;
       }
@@ -2017,7 +2112,7 @@
           await rpc('api_draw_match', { p_session_id: state.lobbyId, p_player_a: chosen[0], p_player_b: chosen[1] });
           state.selected.clear();
           await refreshLobby({ silent: true });
-          if (!state.myMatch) toast('Pair drawn.');
+          if (!state.myMatch) toast('Players paired.');
         });
         return;
       }

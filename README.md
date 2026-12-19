@@ -15,10 +15,15 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 - **Duplicate names get numbered automatically** — if `Alex` is already in the lobby, the next `Alex` joins as `Alex (1)`, then `Alex (2)`, and so on. This applies to players joining by code and to seats the host adds by invite.
 - **Persistent local player profile** — display name and optional Steam friend code (saved to your browser identity; no email or password).
 - **Two matchmaking modes** (host switch):
-  - **Manual** — players press **Ready**; the host clicks **Draw pair** for a random pair, or selects two Ready players and presses **Pair selected**.
-  - **Automatic** — two Ready players are paired instantly by the server.
+  - **Manual** — players press **Ready**; the host selects two Ready players (including themselves) and presses **Pair selected**. There is no random draw.
+  - **Automatic queue** — Ready players collect for a 12-second window (host can press **Pair now** to run immediately), then the smart pairing engine pairs everyone it can.
+- **Smart pairing options** (Automatic mode, host toggles, both ON by default):
+  - **New opponents first** — strongly prefers pairs who have never played each other in this session; also prefers giving games to players with fewer matches.
+  - **Balance by hidden Elo** — a private rating rebuilt from confirmed matches in this session only (starts at 1000, Elo K=24, voided matches excluded, host-confirmed results included). It is never shown in the UI or API.
+  - With both on, fresh opponents come first and hidden Elo breaks ties. With no options on, it falls back to FIFO Ready order.
+  - For odd Ready counts, the player with the most games that session sits out; ties go to the latest Ready.
 - **Ready means available to be matched now.** It is required in both modes.
-- **Host controls:** switch mode, draw/pair, add a named invite seat with a claim code/link, move players to the Breakroom and back, remove players, make another player host, void matches (with an optional reason), end the session.
+- **Host controls:** switch mode, pair Ready players, run Pair now / adjust smart-pairing toggles, add a named invite seat with a claim code/link, move players to the Breakroom and back, remove players, make another player host, void matches (with an optional reason), end the session.
 - **Your match panel:** opponent name, opponent's Steam friend code (only shown to the matched opponent while the match is active), score entry.
 - **Connection check:** a **Check connection** button in the match panel runs a small WebRTC data-channel ping directly between the two matched browsers and shows average / min–max latency and jitter for both players. See caveats below.
 - **Two-player score confirmation:** both players submit their own and the opponent's score. Matching entries confirm the match; different entries become **Score mismatch** so both can correct and resubmit. First to 3 (valid winning scores: 3–0, 3–1, 3–2).
@@ -35,7 +40,7 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 1. Host opens the site, sets a display name, and creates a session.
 2. Players open the link or enter the session code, set their profile, and join.
 3. Everyone who wants to play presses **Ready** (or the host adds invite seats for players to claim).
-4. Manual: host draws a pair from Ready. Automatic: pairs form as soon as two players are Ready.
+4. Manual: host selects two Ready players and pairs them. Automatic: Ready players collect for 12 seconds (host may press Pair now), then the smart engine pairs them.
 5. Both players see each other's Steam friend codes in the match panel, add each other on Steam, and play.
 6. Each player submits the score. When both entries agree, the match is **Confirmed**, both return to the pool as not ready, and standings update.
 7. Host ends the session when finished. Past sessions stay in each player's history.
@@ -58,6 +63,7 @@ assets/fonts/                      local web fonts
 supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
 supabase/migrations/0002_names_and_host_results.sql  numbered names, host result override, soft contact close
 supabase/migrations/0003_lobby_chat.sql              chat table, RLS, send function, realtime publication
+supabase/migrations/0004_smart_manual_pairing.sql    auto queue window, smart pairing options, host-only manual pairing
 .nojekyll                          serve files as-is on GitHub Pages
 ```
 
@@ -65,7 +71,7 @@ supabase/migrations/0003_lobby_chat.sql              chat table, RLS, send funct
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql) and [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql) the same way. (All three are already applied to this project; run them in order for a fresh project.)
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql) and [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql) the same way. (All four are already applied to this project; run them in order for a fresh project.)
 4. Enable **Authentication → Providers → Anonymous sign-ins**.
 5. Put the project URL and **publishable key** into `config.js`.
 
@@ -87,7 +93,9 @@ If you deploy your own copy with a different Supabase project, do those steps; n
   - Only the two players in a match can submit its score.
   - A match completes only when both players' submitted scores agree, unless the session host confirms or alters the result through `api_host_set_result` (validated against the same first-to-3 rule).
   - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. The lookup returns nothing once the match closes. Friend codes are never broadcast or shown in history.
-- Pairing uses row locks on the session row, so simultaneous Ready presses or draw clicks cannot double-pair players.
+- Pairing uses row locks on the session row, so simultaneous Ready presses, ticks or host pair clicks cannot double-pair players.
+- Manual pairing is host-only and requires both selected seat IDs; the old random-draw path was removed from `api_draw_match`. Automatic pairing runs only through the smart engine (`api_auto_tick` after the 12-second deadline, or host-only `api_pair_ready_now`); the queue deadline is stored in `sessions.auto_pair_at` so every client sees the same countdown.
+- Smart pairing logic (fresh-opponent bonus, repeat penalty, hidden Elo, games-played preference) runs entirely inside the database function and is never sent to clients. With both options off, Ready order (FIFO) is used.
 - Seat names are made unique per session inside the same transaction: the first `Alex` stays `Alex`, the next becomes `Alex (1)`, then `Alex (2)`, trimming the base name when needed to stay within 24 characters.
 - Chat messages can only be written through `api_send_message`, which requires the caller to be a seated player in a live session. Messages are 1–400 single-line characters; `session_messages` is readable only by session members. Host highlighting is derived from the current `sessions.host_id`, so a transferred host is highlighted automatically.
 - Announcements are derived from the session's `matches` rows (each newly created match), so they stay consistent across reloads and require no extra table.
@@ -99,7 +107,7 @@ If you deploy your own copy with a different Supabase project, do those steps; n
 | Table | Purpose |
 |---|---|
 | `profiles` | Private per-user display name + friend code. |
-| `sessions` | Live/ended lobby: code, name, host, mode, first-to target. |
+| `sessions` | Live/ended lobby: code, name, host, mode, first-to target, pair-window options (`prefer_new_opponents`, `balance_elo`, `pair_window_seconds`, `auto_pair_at`). |
 | `session_players` | Seats in a lobby: state (`pool`, `ready`, `break`, `matched`, `invited`, `left`, `removed`), invite code, ready timestamp. |
 | `matches` | Match records: players, status (`active`, `disputed`, `completed`, `voided`), final score, winner, void fields, and `confirmed_by` / `confirmed_at` when a host sets or alters the result. |
 | `match_submissions` | Each player's private score entry while a match is active. |
@@ -131,6 +139,6 @@ Anonymous auth is scoped to the origin, so `localhost:8769` and the live GitHub 
 ## Credits
 
 - Built for **Absolver** — © Sloclap / Devolver Digital.
-- Original single-file `match_draw.html` rules (random draw, first to 3, session records) adapted into this lobby.
+- Original single-file `match_draw.html` rules (first to 3, session records) adapted into this lobby; manual pairing is now host-selected, and automatic pairing uses rematch-aware hidden-Elo matching.
 - Backend by [Supabase](https://supabase.com/); client library `@supabase/supabase-js` 2.120.1 (MIT).
 - Typefaces: Manrope, Bodoni Moda, IBM Plex Mono (SIL Open Font License).
