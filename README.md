@@ -81,6 +81,7 @@ supabase/migrations/0004_smart_manual_pairing.sql    auto queue window, smart pa
 supabase/migrations/0005_host_elo.sql                host-only hidden Elo lookup function
 supabase/migrations/0006_avatar_rooms_race.sql       profile mask avatar, room creation with first-to-X, room avatar lookup
 supabase/migrations/0007_discord_activity.sql        server-only Discord user ↔ Supabase user links for the Activity
+supabase/migrations/0008_activity_quit_resume.sql    Activity quit auto-leave and active-room resume helpers
 supabase/functions/discord-activity-token/index.ts   Edge Function: Discord OAuth code exchange + Supabase session bridge
 .nojekyll                          serve files as-is on GitHub Pages
 ```
@@ -89,7 +90,7 @@ supabase/functions/discord-activity-token/index.ts   Edge Function: Discord OAut
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql), [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql), [`supabase/migrations/0006_avatar_rooms_race.sql`](supabase/migrations/0006_avatar_rooms_race.sql) and [`supabase/migrations/0007_discord_activity.sql`](supabase/migrations/0007_discord_activity.sql) the same way. (Migrations 0001–0006 are already applied to this project; 0007 adds the server-only Discord Activity identity links. Run them in order for a fresh project.)
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql), [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql), [`supabase/migrations/0006_avatar_rooms_race.sql`](supabase/migrations/0006_avatar_rooms_race.sql), [`supabase/migrations/0007_discord_activity.sql`](supabase/migrations/0007_discord_activity.sql) and [`supabase/migrations/0008_activity_quit_resume.sql`](supabase/migrations/0008_activity_quit_resume.sql) the same way. (Migrations 0001–0007 are already applied to this project; 0008 adds Activity quit auto-leave and active-room resume helpers. Run them in order for a fresh project.)
 4. Enable **Authentication → Providers → Anonymous sign-ins**.
 5. Put the project URL and **publishable key** into `config.js`.
 
@@ -99,7 +100,7 @@ If you deploy your own copy with a different Supabase project, do those steps; n
 
 The Match Draw website can also run as a Discord Activity (embedded iframe). Normal browser visits still use anonymous auth; Activity visits use Discord OAuth identity mapped to a Supabase user.
 
-1. **Database:** run [`supabase/migrations/0007_discord_activity.sql`](supabase/migrations/0007_discord_activity.sql) in SQL Editor. It creates the server-only `discord_activity_links` table.
+1. **Database:** run [`supabase/migrations/0007_discord_activity.sql`](supabase/migrations/0007_discord_activity.sql) and [`supabase/migrations/0008_activity_quit_resume.sql`](supabase/migrations/0008_activity_quit_resume.sql) in SQL Editor. 0007 creates the server-only `discord_activity_links` table; 0008 adds `api_get_active_room()` (Activity launch restores a live seat even when local storage was cleared) and `api_quit_activity()` (best-effort auto-leave on Activity close; hosts hand off or empty rooms end; active matches are kept and resumed).
 2. **Edge Function secrets:** in Supabase **Edge Functions → Secrets**, add `DISCORD_CLIENT_SECRET` (from Discord Developer Portal → OAuth2; regenerate if ever exposed). Optional: `DISCORD_CLIENT_ID` (defaults to the app client ID in the function; the public client ID also lives in `config.js`). Do **not** try to add `SUPABASE_SECRET_KEY`/`SUPABASE_SERVICE_ROLE_KEY` manually — Supabase reserves the `SUPABASE_` prefix. The function uses the automatically injected `SUPABASE_URL` and `SUPABASE_SECRET_KEYS` (JSON dictionary of secret API keys), with legacy `SUPABASE_SERVICE_ROLE_KEY` supported. If your project does not inject those, add a custom secret named `MATCH_DRAW_SERVICE_KEY` containing a secret API key. Never put the Discord client secret or Supabase secret key in this repo.
 3. **Deploy the function:** `supabase functions deploy discord-activity-token --no-verify-jwt` (or create/deploy it from the Dashboard editor and turn off JWT verification). It must be named `discord-activity-token`, and the browser calls it as `/sb/functions/v1/discord-activity-token`.
 4. **Discord Developer Portal → your app:**

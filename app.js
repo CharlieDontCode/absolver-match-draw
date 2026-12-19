@@ -57,7 +57,8 @@
     activityCompact: true,
     isActivity: false,
     activityUser: null,
-    profile: null,
+    accessToken: null,
+    activityQuitSent: false,
     route: 'boot',
     pendingAction: null,
     lobbyId: null,
@@ -596,8 +597,22 @@
       return false;
     }
   }
+  async function discoverActiveRoomId() {
+    if (state.client && state.user) {
+      try {
+        var room = await rpc('api_get_active_room', {});
+        if (room && room.id) return room.id;
+        // The server RPC answered authoritatively: there is no live seated room.
+        // Do not trust a stale local room ID in that case.
+        return null;
+      } catch (e) {
+        if (!isMissingFunction(e)) console.warn('Active room lookup failed', e);
+      }
+    }
+    return store.get(ACTIVE_KEY);
+  }
   async function tryRestoreLobby() {
-    var id = store.get(ACTIVE_KEY);
+    var id = await discoverActiveRoomId();
     if (!id) return false;
     state.lobbyId = id;
     showView('lobby');
@@ -610,6 +625,38 @@
       return true;
     }
     return false;
+  }
+  function isAlreadyInLiveRoomError(e) {
+    return /already in (a|another) live session/i.test(formatError(e));
+  }
+  async function recoverActiveRoomFromConflict(e) {
+    if (!isAlreadyInLiveRoomError(e)) return false;
+    if (await tryRestoreLobby()) {
+      toast('You already have an active room — reopened it.');
+      return true;
+    }
+    return false;
+  }
+  function activityAutoLeave() {
+    if (!state.isActivity || state.activityQuitSent) return;
+    if (state.route !== 'lobby' || !state.lobbyId || !state.mySeat || !state.accessToken) return;
+    // Do not leave an unresolved match; reopening will restore the match panel.
+    if (state.myMatch) return;
+    state.activityQuitSent = true;
+    var url = location.origin + '/sb/rest/v1/rpc/api_quit_activity';
+    try {
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.SUPABASE_KEY || '',
+          'Authorization': 'Bearer ' + state.accessToken
+        },
+        body: JSON.stringify({ p_session_id: state.lobbyId }),
+        keepalive: true,
+        credentials: 'omit'
+      }).catch(function () { /* best-effort on close */ });
+    } catch (e) { /* ignore */ }
   }
   function syncActivityBarHeight() {
     if (!state.isActivity) return;
@@ -710,6 +757,15 @@
         }
       }
       state.user = session.user;
+      state.accessToken = session.access_token || null;
+      if (state.client.auth && state.client.auth.onAuthStateChange) {
+        try {
+          state.client.auth.onAuthStateChange(function (ev, sess) {
+            if (sess && sess.access_token) state.accessToken = sess.access_token;
+            if (ev === 'SIGNED_OUT') state.accessToken = null;
+          });
+        } catch (e) { /* ignore */ }
+      }
       await loadProfile();
       hideBoot();
       state.booted = true;
@@ -945,6 +1001,7 @@
     state.editingScore = false;
     state.draftMatchId = null;
     state.lastMatchId = null;
+    state.activityQuitSent = false;
     showView('lobby');
     $('#lobbyLoading').hidden = false;
     $('#lobbyContent').hidden = true;
@@ -1851,7 +1908,10 @@
         if (fallback && raceTo !== (sess.race_to || 3)) {
           toast('Room created at First to ' + (sess.race_to || 3) + '. Run migration 0006 to choose another target.');
         }
-      } catch (e) { toast(formatError(e), 'error'); }
+      } catch (e) {
+        if (await recoverActiveRoomFromConflict(e)) return;
+        toast(formatError(e), 'error');
+      }
     }, 'Creating…');
   }
   async function handleJoin(ev) {
@@ -1866,7 +1926,10 @@
         var sess = await rpc('api_join_session', { p_code: code });
         $('#joinCode').value = '';
         await joinAndEnter(sess);
-      } catch (e) { toast(formatError(e), 'error'); }
+      } catch (e) {
+        if (await recoverActiveRoomFromConflict(e)) return;
+        toast(formatError(e), 'error');
+      }
     }, 'Joining…');
   }
   async function handleClaim(ev) {
@@ -1881,7 +1944,10 @@
         var sess = await rpc('api_claim_invite', { p_invite_code: code });
         $('#claimCode').value = '';
         await enterLobby(sess.id);
-      } catch (e) { toast(formatError(e), 'error'); }
+      } catch (e) {
+        if (await recoverActiveRoomFromConflict(e)) return;
+        toast(formatError(e), 'error');
+      }
     }, 'Claiming…');
   }
 
@@ -2795,6 +2861,18 @@
     document.addEventListener('keydown', handleDocumentKeydown);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+    });
+    window.addEventListener('pagehide', function () {
+      if (state.isActivity) activityAutoLeave();
+    });
+    window.addEventListener('beforeunload', function () {
+      if (state.isActivity) activityAutoLeave();
+    });
+    window.addEventListener('pageshow', function (ev) {
+      if (state.isActivity && ev.persisted) {
+        state.activityQuitSent = false;
+        if (state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+      }
     });
     window.addEventListener('online', function () {
       if (state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
