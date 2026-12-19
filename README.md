@@ -19,7 +19,7 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
   - **Automatic queue** — Ready players collect for a 12-second window (host can press **Pair now** to run immediately), then the smart pairing engine pairs everyone it can.
 - **Smart pairing options** (Automatic mode, host toggles, both ON by default):
   - **New opponents first** — strongly prefers pairs who have never played each other in this session; also prefers giving games to players with fewer matches.
-  - **Balance by hidden Elo** — a private rating rebuilt from confirmed matches in this session only (starts at 1000, Elo K=24, voided matches excluded, host-confirmed results included). It is never shown in the UI or API.
+  - **Balance by hidden Elo** — a private rating rebuilt from confirmed matches in this session only (starts at 1000, Elo K=24, voided matches excluded, host-confirmed results included). Other players never see ratings; the host can view every active player's Elo via the host-only `api_host_get_ratings` function, shown as small **Elo** chips next to player names and in active-match rows.
   - With both on, fresh opponents come first and hidden Elo breaks ties. With no options on, it falls back to FIFO Ready order.
   - For odd Ready counts, the player with the most games that session sits out; ties go to the latest Ready.
 - **Ready means available to be matched now.** It is required in both modes.
@@ -64,6 +64,7 @@ supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
 supabase/migrations/0002_names_and_host_results.sql  numbered names, host result override, soft contact close
 supabase/migrations/0003_lobby_chat.sql              chat table, RLS, send function, realtime publication
 supabase/migrations/0004_smart_manual_pairing.sql    auto queue window, smart pairing options, host-only manual pairing
+supabase/migrations/0005_host_elo.sql                host-only hidden Elo lookup function
 .nojekyll                          serve files as-is on GitHub Pages
 ```
 
@@ -71,7 +72,7 @@ supabase/migrations/0004_smart_manual_pairing.sql    auto queue window, smart pa
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql) and [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql) the same way. (All four are already applied to this project; run them in order for a fresh project.)
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql), [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql), [`supabase/migrations/0004_smart_manual_pairing.sql`](supabase/migrations/0004_smart_manual_pairing.sql) and [`supabase/migrations/0005_host_elo.sql`](supabase/migrations/0005_host_elo.sql) the same way. (All five are already applied to this project; run them in order for a fresh project.)
 4. Enable **Authentication → Providers → Anonymous sign-ins**.
 5. Put the project URL and **publishable key** into `config.js`.
 
@@ -95,7 +96,7 @@ If you deploy your own copy with a different Supabase project, do those steps; n
   - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. The lookup returns nothing once the match closes. Friend codes are never broadcast or shown in history.
 - Pairing uses row locks on the session row, so simultaneous Ready presses, ticks or host pair clicks cannot double-pair players.
 - Manual pairing is host-only and requires both selected seat IDs; the old random-draw path was removed from `api_draw_match`. Automatic pairing runs only through the smart engine (`api_auto_tick` after the 12-second deadline, or host-only `api_pair_ready_now`); the queue deadline is stored in `sessions.auto_pair_at` so every client sees the same countdown.
-- Smart pairing logic (fresh-opponent bonus, repeat penalty, hidden Elo, games-played preference) runs entirely inside the database function and is never sent to clients. With both options off, Ready order (FIFO) is used.
+- Smart pairing logic (fresh-opponent bonus, repeat penalty, hidden Elo, games-played preference) runs entirely inside the database function. Hidden Elo is never sent to non-host clients; only `api_host_get_ratings` exposes it, and it verifies `sessions.host_id = auth.uid()` before returning ratings. With both options off, Ready order (FIFO) is used.
 - Seat names are made unique per session inside the same transaction: the first `Alex` stays `Alex`, the next becomes `Alex (1)`, then `Alex (2)`, trimming the base name when needed to stay within 24 characters.
 - Chat messages can only be written through `api_send_message`, which requires the caller to be a seated player in a live session. Messages are 1–400 single-line characters; `session_messages` is readable only by session members. Host highlighting is derived from the current `sessions.host_id`, so a transferred host is highlighted automatically.
 - Announcements are derived from the session's `matches` rows (each newly created match), so they stay consistent across reloads and require no extra table.

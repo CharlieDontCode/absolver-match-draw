@@ -52,6 +52,7 @@
     pingResult: null,
     chatMessages: [],
     chatForceScroll: false,
+    ratingsByUser: {},
     online: new Set(),
     channel: null,
     pollTimer: null,
@@ -589,6 +590,7 @@
     state.contact = null;
     state.chatMessages = [];
     state.chatForceScroll = false;
+    state.ratingsByUser = {};
     state.selected = new Set();
     state.sideTab = 'standings';
     state.scoreDraft = null;
@@ -623,6 +625,7 @@
     state.contact = null;
     state.chatMessages = [];
     state.chatForceScroll = false;
+    state.ratingsByUser = {};
     state.selected = new Set();
     state.sideTab = 'standings';
     state.scoreDraft = null;
@@ -710,7 +713,10 @@
           var contactPromise = myMatch
             ? rpc('api_get_match_contact', { p_match_id: myMatch.id }).catch(function () { return null; })
             : Promise.resolve(null);
-          var extras = await Promise.all([subsPromise, contactPromise]);
+          var ratingsPromise = sess.host_id === state.user.id
+            ? rpc('api_host_get_ratings', { p_session_id: sid }).catch(function () { return []; })
+            : Promise.resolve([]);
+          var extras = await Promise.all([subsPromise, contactPromise, ratingsPromise]);
           if (state.lobbyId !== sid) {
             result = false;
           } else {
@@ -723,6 +729,13 @@
             state.mySeat = mySeat;
             state.myMatch = myMatch;
             state.contact = extras[1];
+            var ratingsMap = {};
+            if (sess.host_id === state.user.id && Array.isArray(extras[2])) {
+              extras[2].forEach(function (r) {
+                if (r && r.user_id) ratingsMap[r.user_id] = r;
+              });
+            }
+            state.ratingsByUser = ratingsMap;
             state.lobbyLoaded = true;
 
             var mid = myMatch ? myMatch.id : null;
@@ -1079,14 +1092,25 @@
       return '<div class="floor-row">' +
         '<div class="floor-main"><div class="floor-players">' + esc(m.a_name) +
           (m.a_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
+          (eloChip(m.a_user_id) ? ' ' + eloChip(m.a_user_id) : '') +
           ' <span class="vs-small">vs</span> ' + esc(m.b_name) +
-          (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') + '</div>' +
+          (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
+          (eloChip(m.b_user_id) ? ' ' + eloChip(m.b_user_id) : '') + '</div>' +
           '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span>' +
           '<span class="time-text">' + fmtTime(m.created_at) + '</span></div></div>' +
         '<div class="floor-side"><button type="button" class="btn-mini" data-action="open-match" data-match-id="' + esc(m.id) + '">Details</button>' +
           (isHost() ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
         '</div></div>';
     }).join('') + '</div>';
+  }
+  function eloChip(userId) {
+    if (!isHost() || !userId) return '';
+    var r = state.ratingsByUser && state.ratingsByUser[userId];
+    if (!r) return '';
+    var val = Math.round(Number(r.rating));
+    if (!isFinite(val)) val = 1000;
+    var tip = 'Hidden Elo · ' + r.played + (r.played === 1 ? ' match' : ' matches') + ' · ' + r.wins + 'W ' + r.losses + 'L (host only)';
+    return '<span class="elo-chip" title="' + esc(tip) + '">Elo ' + val + '</span>';
   }
   function renderSeatRow(p, kind) {
     var self = p.user_id === state.user.id;
@@ -1114,7 +1138,7 @@
     }
     var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm');
     return '<div class="seat-row">' + av +
-      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + badges + '</div>' +
+      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + badges + eloChip(p.user_id) + '</div>' +
       (actions.length ? '<div class="seat-actions">' + actions.join('') + '</div>' : '') +
       '</div>';
   }
