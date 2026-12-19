@@ -187,4 +187,5 @@ Anonymous auth is scoped to the origin, so `localhost:8769` and the live GitHub 
 - Site logo mark supplied by the project owner (`assets/logo.png`; favicon and 512×512 app icon derived from it).
 - Legal pages (`privacy.html`, `terms.html`) list the Absolver Academy Discord and GitHub issues as privacy/abuse contact channels.
 - Mask icons extracted from the [Absolver Wiki Armor/Masks list](https://absolver.wiki.fextralife.com/Armor) (Fextralife) for use as profile pictures in this unofficial fan project. Absolver is © Sloclap / Devolver Digital.
+- Discord Activity cover artwork by **pin044io** on ArtStation: [https://www.artstation.com/pin044io](https://www.artstation.com/pin044io). Full artwork is kept uncropped in `assets/discord-cover.png` for upload cropping; all rights remain with the artist.
 - Site visual direction inspired by [absolvergame.com](https://www.absolvergame.com/); footer icon strip links the Absolver Academy Discord (`https://discord.gg/tJBX997H5K`).
