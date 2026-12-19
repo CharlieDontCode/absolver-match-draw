@@ -1,0 +1,116 @@
+# Match Draw — Absolver community matchmaking
+
+A shared, real-time matchmaking lobby for the Absolver community. It replaces the single-browser `match_draw.html` tool with a hosted lobby where players join from their own PCs, ready up, get paired, swap Steam friend codes and confirm the result together.
+
+**Live site:** [charliedontcode.github.io/absolver-match-draw](https://charliedontcode.github.io/absolver-match-draw/)  
+**Repository:** [github.com/CharlieDontCode/absolver-match-draw](https://github.com/CharlieDontCode/absolver-match-draw)
+
+> Unofficial fan-made community tool. Not affiliated with or endorsed by Sloclap or Devolver Digital. No game assets are redistributed.
+
+---
+
+## What it does
+
+- **Create or join a session** with a 6-character code or invite link.
+- **Persistent local player profile** — display name and optional Steam friend code (saved to your browser identity; no email or password).
+- **Two matchmaking modes** (host switch):
+  - **Manual** — players press **Ready**; the host clicks **Draw pair** for a random pair, or selects two Ready players and presses **Pair selected**.
+  - **Automatic** — two Ready players are paired instantly by the server.
+- **Ready means available to be matched now.** It is required in both modes.
+- **Host controls:** switch mode, draw/pair, add a named invite seat with a claim code/link, move players to the Breakroom and back, remove players, make another player host, void matches (with an optional reason), end the session.
+- **Your match panel:** opponent name, opponent's Steam friend code (only shown to the matched opponent while the match is active), score entry.
+- **Two-player score confirmation:** both players submit their own and the opponent's score. Matching entries confirm the match; different entries become **Score mismatch** so both can correct and resubmit. First to 3 (valid winning scores: 3–0, 3–1, 3–2).
+- **History & standings:** current session standings, session history in the lobby, and past-session history from the home screen with match detail dialogs. Hosts can download a session CSV.
+- **Live presence:** online count using Realtime Presence; lobby state updates over Postgres Changes, with a polling fallback.
+- **Breakroom:** players on a break stay in the room and show in the Breakroom list but cannot be matched.
+
+## How a typical night flows
+
+1. Host opens the site, sets a display name, and creates a session.
+2. Players open the link or enter the session code, set their profile, and join.
+3. Everyone who wants to play presses **Ready** (or the host adds invite seats for players to claim).
+4. Manual: host draws a pair from Ready. Automatic: pairs form as soon as two players are Ready.
+5. Both players see each other's Steam friend codes in the match panel, add each other on Steam, and play.
+6. Each player submits the score. When both entries agree, the match is **Confirmed**, both return to the pool as not ready, and standings update.
+7. Host ends the session when finished. Past sessions stay in each player's history.
+
+## Stack
+
+- **Frontend:** static `index.html`, `styles.css`, `app.js` on GitHub Pages. No build step. `@supabase/supabase-js` v2.120.1 is vendored in `vendor/supabase.js`. Fonts (Manrope, Bodoni Moda, IBM Plex Mono) are served locally.
+- **Backend:** Supabase free tier — Postgres, anonymous auth, Row Level Security, RPC functions and Realtime.
+- **Config:** `config.js` holds the Supabase project URL and **publishable** key. That key is designed to be public; access control lives in RLS and RPCs. Never put the `service_role`/secret key or database password in this repo.
+
+## Repository layout
+
+```
+index.html                         single-page app shell
+styles.css                         responsive UI
+app.js                             lobby, realtime, actions, dialogs
+config.js                          public Supabase URL + publishable key
+vendor/supabase.js                 Supabase JS client (vendored)
+assets/fonts/                      local web fonts
+supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
+.nojekyll                          serve files as-is on GitHub Pages
+```
+
+## Supabase setup (already applied to this project)
+
+1. Create a Supabase project.
+2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
+3. Enable **Authentication → Providers → Anonymous sign-ins**.
+4. Put the project URL and **publishable key** into `config.js`.
+
+If you deploy your own copy with a different Supabase project, do those four steps; no other backend is required.
+
+## Security model
+
+- All tables have RLS enabled. Clients only have `SELECT` access to rows their session membership allows.
+- Every state change goes through `SECURITY DEFINER` RPCs that check `auth.uid()`:
+  - Host-only actions verify `sessions.host_id = auth.uid()`.
+  - Ready / break / leave check the caller's own seat.
+  - Only the two players in a match can submit its score.
+  - A match completes only when both players' submitted scores agree.
+  - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. Friend codes are never broadcast or shown in history.
+- Pairing uses row locks on the session row, so simultaneous Ready presses or draw clicks cannot double-pair players.
+- Removed players remain blocked by `user_id`; they need a new invite to return. The host can add an invite by name and share its claim code or link.
+- Anonymous identities are stored in browser localStorage. Clearing site data starts a fresh identity; Phase 2 adds Steam sign-in for cross-device identity.
+
+## Data model (short)
+
+| Table | Purpose |
+|---|---|
+| `profiles` | Private per-user display name + friend code. |
+| `sessions` | Live/ended lobby: code, name, host, mode, first-to target. |
+| `session_players` | Seats in a lobby: state (`pool`, `ready`, `break`, `matched`, `invited`, `left`, `removed`), invite code, ready timestamp. |
+| `matches` | Match records: players, status (`active`, `disputed`, `completed`, `voided`), final score, winner, void fields. |
+| `match_submissions` | Each player's private score entry while a match is active. |
+
+Session standings are computed from confirmed matches only; voided matches stay visible in history but never count.
+
+## Local development
+
+```powershell
+python -m http.server 8769 --bind 127.0.0.1 --directory .
+# http://127.0.0.1:8769/
+```
+
+Anonymous auth is scoped to the origin, so `localhost:8769` and the live GitHub Pages site have separate local profiles. Use two browser profiles (or a private window) to test two players on one machine.
+
+## Free tier notes
+
+- Supabase Free includes 500 MB database, 50,000 MAU, 200 concurrent Realtime connections, 2M Realtime messages/month and 500,000 Edge Function calls/month. This text-only lobby fits comfortably.
+- Free projects pause after a week of inactivity; unpause from the Supabase dashboard.
+- No automatic backups on Free. Hosts can download session CSVs; add your own periodic database backup if history matters long-term.
+
+## Phase 2 (planned)
+
+- **Steam sign-in** using Steam OpenID 2.0 through a Supabase Edge Function: links a Steam ID to the player, no Steam password touched. Anonymous profiles continue to work.
+- Optional richer profile data (Steam avatar/profile link) with a Steam Web API key.
+- Any adjustments for larger community events.
+
+## Credits
+
+- Built for **Absolver** — © Sloclap / Devolver Digital.
+- Original single-file `match_draw.html` rules (random draw, first to 3, session records) adapted into this lobby.
+- Backend by [Supabase](https://supabase.com/); client library `@supabase/supabase-js` 2.120.1 (MIT).
+- Typefaces: Manrope, Bodoni Moda, IBM Plex Mono (SIL Open Font License).

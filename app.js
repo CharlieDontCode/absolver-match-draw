@@ -1,0 +1,1755 @@
+/* Match Draw — Absolver community matchmaking lobby
+   Static frontend + Supabase (auth, Postgres RPCs, Realtime). */
+(function () {
+  'use strict';
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var cfg = window.MATCH_DRAW_CONFIG || {};
+  var ACTIVE_KEY = 'matchdraw.activeSession';
+  var PROFILE_KEY = 'matchdraw.profile';
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var store = {
+    get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+  };
+  function formatError(err) {
+    if (!err) return 'Something went wrong.';
+    if (typeof err === 'string') return err;
+    var msg = err.message || err.error_description || err.hint || err.details || '';
+    if (err.code === '23505' && /unique/i.test(msg)) return 'That value is already in use.';
+    return msg || 'Something went wrong.';
+  }
+  function normalizeError(err) {
+    if (err instanceof Error) return err;
+    var e = new Error(formatError(err));
+    e.cause = err;
+    return e;
+  }
+
+  var state = {
+    client: null,
+    user: null,
+    profile: null,
+    profileRequired: false,
+    route: 'boot',
+    pendingAction: null,
+    lobbyId: null,
+    session: null,
+    players: [],
+    matches: [],
+    submissions: [],
+    mySeat: null,
+    myMatch: null,
+    contact: null,
+    online: new Set(),
+    channel: null,
+    pollTimer: null,
+    refreshSeq: 0,
+    lobbyRefreshing: false,
+    lobbyRefreshAgain: false,
+    lobbyRefreshAgainInitial: false,
+    lobbyRefreshWaiters: [],
+    refreshTimer: null,
+    lastMatchId: null,
+    sideTab: 'standings',
+    scoreDraft: null,
+    editingScore: false,
+    draftMatchId: null,
+    selected: new Set(),
+    homeSessions: [],
+    homeMatches: [],
+    historySession: null,
+    matchLookup: new Map(),
+    confirmResolve: null,
+    toastTimer: null,
+    booted: false
+  };
+  /* ---------------------------------------------------------------- UI utils */
+  function toast(message, kind) {
+    var el = $('#toast');
+    if (!el) return;
+    el.textContent = message;
+    el.className = 'toast is-visible' + (kind === 'error' ? ' is-error' : kind === 'good' ? ' is-good' : '');
+    window.clearTimeout(state.toastTimer);
+    state.toastTimer = window.setTimeout(function () { el.className = 'toast'; }, kind === 'error' ? 4200 : 3000);
+  }
+  function copyText(text, okMessage) {
+    var value = String(text == null ? '' : text);
+    if (!value) { toast('Nothing to copy.', 'error'); return; }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = value; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      if (ok) toast(okMessage || 'Copied.'); else toast('Could not copy — select and copy manually.', 'error');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(function () { toast(okMessage || 'Copied.'); }).catch(fallback);
+    } else fallback();
+  }
+  function initials(name) {
+    var s = String(name || '').trim();
+    if (!s) return '?';
+    return s.charAt(0).toUpperCase();
+  }
+  var AVATAR_COLORS = [
+    ['#8d4c3c', '#fff6ef'], ['#3e7365', '#f1fbf7'], ['#46618e', '#f2f6fc'], ['#8a6a32', '#fff9ef'],
+    ['#76508e', '#faf4ff'], ['#6c716c', '#f8f8f6'], ['#9a4d58', '#fff5f6'], ['#506b44', '#f6fbf2']
+  ];
+  function avatarStyle(name) {
+    var s = String(name || ''), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    var pair = AVATAR_COLORS[h % AVATAR_COLORS.length];
+    return 'background:' + pair[0] + ';color:' + pair[1];
+  }
+  function avatarHtml(name, cls) {
+    return '<span class="avatar ' + (cls || '') + '" style="' + avatarStyle(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>';
+  }
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    try {
+      return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+    } catch (e) { return d.toLocaleString(); }
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    try {
+      return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
+    } catch (e) { return d.toLocaleTimeString(); }
+  }
+  function formatPct(wins, played) { return played ? Math.round((wins / played) * 100) + '%' : '0%'; }
+
+  function inviteUrl(code) {
+    return location.origin + location.pathname + '?join=' + encodeURIComponent(code);
+  }
+  function claimUrl(code) {
+    return location.origin + location.pathname + '?claim=' + encodeURIComponent(code);
+  }
+  function clearUrl() {
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
+  }
+  function setJoinUrl(code) {
+    try { history.replaceState(null, '', location.pathname + '?join=' + encodeURIComponent(code)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------------------------------------------------------------- dialogs */
+  function showDialog(id) {
+    var d = document.getElementById(id);
+    if (!d) return;
+    if (!d.open) {
+      if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', 'open');
+    }
+    document.body.classList.add('modal-open');
+  }
+  function closeDialog(id) {
+    var d = document.getElementById(id);
+    if (!d) return;
+    if (id === 'profileDialog' && state.profileRequired) return;
+    if (d.open) {
+      if (typeof d.close === 'function') d.close(); else d.removeAttribute('open');
+    }
+    syncModalClass();
+  }
+  function syncModalClass() {
+    document.body.classList.toggle('modal-open', !!document.querySelector('dialog[open]'));
+  }
+  function dialogIsOpen(id) {
+    var d = document.getElementById(id);
+    return !!(d && d.open);
+  }
+  function askConfirm(opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      if (state.confirmResolve) { var old = state.confirmResolve; state.confirmResolve = null; old(false); }
+      state.confirmResolve = resolve;
+      $('#confirmTitle').textContent = opts.title || 'Are you sure?';
+      $('#confirmBody').textContent = opts.body || '';
+      var okBtn = $('#confirmOkBtn');
+      okBtn.textContent = opts.confirmLabel || 'Confirm';
+      okBtn.className = 'btn ' + (opts.danger === false ? 'btn-primary' : 'btn-danger');
+      var reasonWrap = $('#confirmReasonWrap');
+      var reason = $('#confirmReason');
+      reason.value = '';
+      if (opts.withReason) reasonWrap.hidden = false; else reasonWrap.hidden = true;
+      showDialog('confirmDialog');
+      window.setTimeout(function () { if (opts.withReason) reason.focus(); else okBtn.focus(); }, 30);
+    });
+  }
+  $('#confirmForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var withReason = !$('#confirmReasonWrap').hidden;
+    var value = withReason ? { reason: $('#confirmReason').value.trim() } : true;
+    var resolve = state.confirmResolve;
+    state.confirmResolve = null;
+    closeDialog('confirmDialog');
+    if (resolve) resolve(value);
+  });
+  $('#confirmCancelBtn').addEventListener('click', function () {
+    var resolve = state.confirmResolve;
+    state.confirmResolve = null;
+    closeDialog('confirmDialog');
+    if (resolve) resolve(false);
+  });
+  $('#confirmDialog').addEventListener('close', function () {
+    var resolve = state.confirmResolve;
+    state.confirmResolve = null;
+    syncModalClass();
+    if (resolve) resolve(false);
+  });
+  document.addEventListener('close', syncModalClass, true);
+  $$('dialog').forEach(function (dlg) {
+    dlg.addEventListener('click', function (ev) {
+      if (ev.target !== dlg) return;
+      if (dlg.id === 'profileDialog' && state.profileRequired) return;
+      closeDialog(dlg.id);
+    });
+  });
+
+  /* ---------------------------------------------------------------- profile */
+  async function rpc(fn, args) {
+    var res = await state.client.rpc(fn, args || {});
+    if (res.error) throw normalizeError(res.error);
+    return res.data;
+  }
+  async function loadProfile() {
+    var res = await state.client.from('profiles').select('id,display_name,friend_code').eq('id', state.user.id).maybeSingle();
+    if (res.error) throw normalizeError(res.error);
+    state.profile = res.data || null;
+    if (state.profile) store.set(PROFILE_KEY, JSON.stringify(state.profile)); else store.remove(PROFILE_KEY);
+    updateProfileChrome();
+  }
+  function updateProfileChrome() {
+    var p = state.profile;
+    var name = p ? p.display_name : 'Set name';
+    var av = $('#profileAvatar'), txt = $('#profileBtnText'), btn = $('#profileBtn');
+    if (av) { av.textContent = initials(name); av.setAttribute('style', avatarStyle(name)); }
+    if (txt) txt.textContent = name;
+    if (btn) btn.setAttribute('aria-label', p ? 'Open profile for ' + p.display_name : 'Set up your player name');
+  }
+  function openProfileDialog(opts) {
+    opts = opts || {};
+    var required = !!opts.required;
+    if (!state.user && state.booted) return;
+    state.profileRequired = required;
+    var p = state.profile;
+    $('#profileKicker').textContent = required ? 'First step' : 'Player profile';
+    $('#profileTitle').textContent = required ? 'Pick your player name' : 'Your player card';
+    $('#profileIntro').textContent = required
+      ? 'Choose the name other players will see. You can add a Steam friend code now or later.'
+      : 'Your name is used in new sessions. Your friend code is shown only to a matched opponent.';
+    $('#profileName').value = p ? p.display_name : '';
+    $('#profileFriend').value = p && p.friend_code ? p.friend_code : '';
+    $('#profileError').hidden = true;
+    $('#profileError').textContent = '';
+    $('#profileCloseX').hidden = required;
+    $('#profileCancelBtn').hidden = required;
+    $('#profileSaveBtn').textContent = required ? 'Save and continue' : 'Save profile';
+    showDialog('profileDialog');
+    window.setTimeout(function () { $('#profileName').focus(); }, 40);
+  }
+  function hideProfileError() { var e = $('#profileError'); e.hidden = true; e.textContent = ''; }
+  async function saveProfileFromForm() {
+    var name = $('#profileName').value.trim();
+    var code = $('#profileFriend').value.trim();
+    if (!name) { showProfileError('Enter a display name.'); return; }
+    showProfileError('');
+    var btn = $('#profileSaveBtn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var oldText = btn.textContent;
+    btn.textContent = 'Saving…';
+    try {
+      var data = await rpc('api_save_profile', { p_display_name: name, p_friend_code: code || null });
+      state.profile = data;
+      store.set(PROFILE_KEY, JSON.stringify(data));
+      state.profileRequired = false;
+      updateProfileChrome();
+      closeDialog('profileDialog');
+      toast('Profile saved.', 'good');
+      if (state.pendingAction) {
+        var ok = await consumePendingAction();
+        if (ok) return;
+      }
+      if (state.route === 'lobby' && state.lobbyId) {
+        await refreshLobby();
+      } else {
+        state.route = 'home';
+        showView('home');
+        renderHome();
+        await loadHomeData();
+      }
+    } catch (e) {
+      showProfileError(formatError(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+    }
+  }
+  function showProfileError(msg) {
+    var e = $('#profileError');
+    if (!msg) { e.hidden = true; e.textContent = ''; return; }
+    e.textContent = msg; e.hidden = false;
+  }
+
+  /* ---------------------------------------------------------------- boot */
+  function hideBoot() {
+    var b = $('#bootScreen'); if (b) b.hidden = true;
+  }
+  function showBootError(msg) {
+    var b = $('#bootScreen'); if (b) b.hidden = true;
+    var e = $('#bootError'); if (e) e.hidden = false;
+    var t = $('#bootErrorText'); if (t) t.textContent = msg;
+  }
+  function readUrlParams() {
+    try {
+      var params = new URLSearchParams(location.search);
+      var join = params.get('join'), claim = params.get('claim');
+      if (join && /^[A-Za-z0-9]{6}$/.test(join.trim())) return { type: 'join', code: join.trim().toUpperCase() };
+      if (claim && /^[A-Za-z0-9]{6}$/.test(claim.trim())) return { type: 'claim', code: claim.trim().toUpperCase() };
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  async function consumePendingAction() {
+    var p = state.pendingAction;
+    if (!p) return false;
+    state.pendingAction = null;
+    try {
+      var data;
+      if (p.type === 'join') data = await rpc('api_join_session', { p_code: p.code });
+      else data = await rpc('api_claim_invite', { p_invite_code: p.code });
+      clearUrl();
+      await enterLobby(data.id);
+      return state.route === 'lobby';
+    } catch (e) {
+      clearUrl();
+      state.route = 'home';
+      showView('home');
+      renderHome();
+      showHomeNotice(p.type === 'join'
+        ? 'Couldn’t join ' + p.code + ': ' + formatError(e)
+        : 'Couldn’t claim ' + p.code + ': ' + formatError(e));
+      loadHomeData();
+      return false;
+    }
+  }
+  async function tryRestoreLobby() {
+    var id = store.get(ACTIVE_KEY);
+    if (!id) return false;
+    state.lobbyId = id;
+    showView('lobby');
+    var ok = await refreshLobby({ initial: true });
+    if (ok && state.route === 'lobby' && state.session) {
+      store.set(ACTIVE_KEY, state.session.id);
+      subscribeLobby();
+      startPoll();
+      setJoinUrl(state.session.code);
+      return true;
+    }
+    return false;
+  }
+  async function boot() {
+    if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_KEY) {
+      showBootError('Supabase configuration is missing. Check config.js.');
+      return;
+    }
+    try {
+      state.client = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+      });
+      var sessionRes = await state.client.auth.getSession();
+      if (sessionRes.error) throw sessionRes.error;
+      var session = sessionRes.data.session;
+      if (!session) {
+        var signRes = await state.client.auth.signInAnonymously();
+        if (signRes.error) {
+          var hint = /anonymous/i.test(signRes.error.message || '') ? ' Enable anonymous sign-ins in Supabase: Authentication → Providers → Anonymous sign-ins.' : '';
+          throw new Error(formatError(signRes.error) + hint);
+        }
+        session = signRes.data.session;
+      }
+      state.user = session.user;
+      await loadProfile();
+      hideBoot();
+      state.booted = true;
+      state.route = 'home';
+      showView('home');
+      renderHome();
+      updateProfileChrome();
+      var pending = readUrlParams();
+      if (pending) state.pendingAction = pending;
+      if (!state.profile) {
+        openProfileDialog({ required: true });
+        return;
+      }
+      if (state.pendingAction) {
+        var done = await consumePendingAction();
+        if (done) return;
+      }
+      var restored = await tryRestoreLobby();
+      if (restored) return;
+      clearUrl();
+      await loadHomeData();
+    } catch (e) {
+      showBootError(formatError(e));
+    }
+  }
+
+  /* ---------------------------------------------------------------- home */
+  function showView(name) {
+    state.route = name;
+    $('#viewHome').hidden = name !== 'home';
+    $('#viewLobby').hidden = name !== 'lobby';
+    if (!$('#bootError').hidden) $('#bootError').hidden = true;
+  }
+  function showHomeNotice(msg) {
+    var el = $('#homeNotice');
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.textContent = msg; el.hidden = false;
+  }
+  function myRecord(matches) {
+    var wins = 0, losses = 0, played = 0;
+    var uid = state.user ? state.user.id : null;
+    for (var i = 0; i < matches.length; i++) {
+      var m = matches[i];
+      if (m.status !== 'completed' || !m.winner_user_id) continue;
+      if (m.a_user_id !== uid && m.b_user_id !== uid) continue;
+      played++;
+      if (m.winner_user_id === uid) wins++; else losses++;
+    }
+    return { wins: wins, losses: losses, played: played };
+  }
+  function renderHome() {
+    if (!state.user) return;
+    updateTopbarSession();
+    var strip = $('#homeProfileStrip');
+    if (state.profile) {
+      var rec = myRecord(state.homeMatches || []);
+      var friend = state.profile.friend_code ? 'Friend code saved' : 'No friend code yet';
+      strip.hidden = false;
+      strip.innerHTML = '<div class="profile-strip-inner">' +
+        avatarHtml(state.profile.display_name, 'avatar--lg') +
+        '<div class="profile-strip-main"><strong>' + esc(state.profile.display_name) + '</strong>' +
+        '<span class="profile-strip-meta">' + esc(friend) + ' · All-time ' + rec.wins + '–' + rec.losses +
+        (rec.played ? ' (' + formatPct(rec.wins, rec.played) + ')' : '') + '</span></div>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="open-profile">Edit profile</button></div>';
+    } else {
+      strip.hidden = true; strip.innerHTML = '';
+    }
+    renderRecent();
+  }
+  function renderRecent() {
+    var section = $('#recentSection'), host = $('#recentSessions');
+    var sessions = state.homeSessions || [];
+    if (!sessions.length) { section.hidden = true; host.innerHTML = ''; return; }
+    section.hidden = false;
+    var uid = state.user.id;
+    host.innerHTML = sessions.map(function (s) {
+      var matches = (state.homeMatches || []).filter(function (m) { return m.session_id === s.id; });
+      var rec = myRecord(matches);
+      var live = s.status === 'live';
+      return '<div class="recent-item">' +
+        '<div class="recent-main"><div class="recent-name">' + esc(s.name) +
+        ' <span class="code-tag">' + esc(s.code) + '</span>' +
+        ' <span class="status-chip sm ' + (live ? 'st-active' : 'st-completed') + '">' + (live ? 'Live' : 'Ended') + '</span>' +
+        (s.host_id === uid ? ' <span class="badge badge-host">Host</span>' : '') + '</div>' +
+        '<div class="recent-meta">' + fmtDate(s.created_at) + ' · You ' + rec.wins + '–' + rec.losses +
+        (rec.played ? ' · ' + formatPct(rec.wins, rec.played) + ' win rate' : '') + '</div></div>' +
+        '<div class="recent-actions">' +
+        (live ? '<button type="button" class="btn btn-primary btn-sm" data-action="home-rejoin" data-code="' + esc(s.code) + '">Open lobby</button>' : '') +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="home-history" data-session-id="' + esc(s.id) + '">History</button></div></div>';
+    }).join('');
+  }
+  async function loadHomeData() {
+    if (!state.client || !state.user) return;
+    try {
+      var sres = await state.client.from('sessions').select('*').order('created_at', { ascending: false }).limit(30);
+      if (sres.error) throw normalizeError(sres.error);
+      var sessions = sres.data || [];
+      var matches = [];
+      var ids = sessions.map(function (s) { return s.id; });
+      if (ids.length) {
+        var mres = await state.client.from('matches').select('*').in('session_id', ids).order('created_at', { ascending: false });
+        if (mres.error) throw normalizeError(mres.error);
+        matches = mres.data || [];
+      }
+      state.homeSessions = sessions;
+      state.homeMatches = matches;
+    } catch (e) {
+      // keep whatever we had; only mention on initial home load if empty
+      console.warn('Home load failed', e);
+    }
+    renderHome();
+  }
+  async function refreshHome() {
+    var btn = $('#refreshHomeBtn');
+    if (btn) btn.disabled = true;
+    try { await loadHomeData(); toast('Sessions refreshed.'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
+  /* ---------------------------------------------------------------- lobby data */
+  function activeSeats() {
+    return state.players.filter(function (p) { return ['pool', 'ready', 'break', 'matched'].indexOf(p.state) >= 0; });
+  }
+  function invitedSeats() {
+    return state.players.filter(function (p) { return p.state === 'invited'; });
+  }
+  function isHost() {
+    return !!(state.session && state.user && state.session.host_id === state.user.id);
+  }
+  function amSideA(m) { return m && state.user && m.a_user_id === state.user.id; }
+  function opponentName(m) {
+    if (!m) return '';
+    return amSideA(m) ? m.b_name : m.a_name;
+  }
+  function opponentUserId(m) {
+    if (!m) return null;
+    return amSideA(m) ? m.b_user_id : m.a_user_id;
+  }
+  function involvesMe(m) { return m && state.user && (m.a_user_id === state.user.id || m.b_user_id === state.user.id); }
+  function matchStatusLabel(s) {
+    return { active: 'Active', disputed: 'Score mismatch', completed: 'Confirmed', voided: 'Voided' }[s] || s;
+  }
+  function seatStatusLabel(s) {
+    return { pool: 'Not ready', ready: 'Ready', break: 'On break', matched: 'In match', invited: 'Invited', left: 'Left', removed: 'Removed' }[s] || s;
+  }
+  function mySubmissionFor(m) {
+    if (!m) return null;
+    return state.submissions.find(function (s) { return s.match_id === m.id && s.user_id === state.user.id; }) || null;
+  }
+  function otherSubmissionFor(m) {
+    if (!m) return null;
+    var opp = opponentUserId(m);
+    return state.submissions.find(function (s) { return s.match_id === m.id && s.user_id === opp; }) || null;
+  }
+  function sessionNameFor(sessionId) {
+    if (state.session && state.session.id === sessionId) return state.session.name;
+    if (state.historySession && state.historySession.session.id === sessionId) return state.historySession.session.name;
+    var found = (state.homeSessions || []).find(function (s) { return s.id === sessionId; });
+    return found ? found.name : '';
+  }
+
+  function stopRealtime() {
+    if (state.channel && state.client) {
+      try { state.client.removeChannel(state.channel); } catch (e) { /* ignore */ }
+    }
+    state.channel = null;
+    state.online = new Set();
+  }
+  function stopPoll() {
+    if (state.pollTimer) { window.clearInterval(state.pollTimer); state.pollTimer = null; }
+    if (state.refreshTimer) { window.clearTimeout(state.refreshTimer); state.refreshTimer = null; }
+  }
+  function leaveLobbyLocal() {
+    stopRealtime();
+    stopPoll();
+    store.remove(ACTIVE_KEY);
+    state.lobbyId = null;
+    state.lobbyLoaded = false;
+    state.session = null;
+    state.players = [];
+    state.matches = [];
+    state.submissions = [];
+    state.mySeat = null;
+    state.myMatch = null;
+    state.contact = null;
+    state.selected = new Set();
+    state.sideTab = 'standings';
+    state.scoreDraft = null;
+    state.editingScore = false;
+    state.draftMatchId = null;
+    state.lastMatchId = null;
+    state.refreshSeq++;
+    document.title = 'Match Draw — Absolver community matchmaking';
+  }
+  function loseLobby(message, kind) {
+    leaveLobbyLocal();
+    clearUrl();
+    showView('home');
+    renderHome();
+    loadHomeData();
+    if (message) toast(message, kind);
+  }
+  async function enterLobby(sessionId) {
+    stopRealtime();
+    stopPoll();
+    state.lobbyId = sessionId;
+    state.lobbyLoaded = false;
+    state.session = null;
+    state.players = [];
+    state.matches = [];
+    state.submissions = [];
+    state.mySeat = null;
+    state.myMatch = null;
+    state.contact = null;
+    state.selected = new Set();
+    state.sideTab = 'standings';
+    state.scoreDraft = null;
+    state.editingScore = false;
+    state.draftMatchId = null;
+    state.lastMatchId = null;
+    showView('lobby');
+    $('#lobbyLoading').hidden = false;
+    $('#lobbyContent').hidden = true;
+    updateTopbarSession();
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+    var waited = 0;
+    while (state.lobbyRefreshing && waited < 40) {
+      await new Promise(function (resolve) { window.setTimeout(resolve, 100); });
+      waited++;
+    }
+    var ok = await refreshLobby({ initial: true });
+    if (ok && state.route === 'lobby' && state.session) {
+      store.set(ACTIVE_KEY, state.session.id);
+      setJoinUrl(state.session.code);
+      subscribeLobby();
+      startPoll();
+    }
+  }
+  async function refreshLobby(opts) {
+    opts = opts || {};
+    var sid = state.lobbyId;
+    if (!sid || !state.client || !state.user) return false;
+    if (state.lobbyRefreshing) {
+      state.lobbyRefreshAgain = true;
+      if (opts.initial) state.lobbyRefreshAgainInitial = true;
+      return new Promise(function (resolve) { state.lobbyRefreshWaiters.push(resolve); });
+    }
+    state.lobbyRefreshing = true;
+    var result = false;
+    try {
+      var first = await Promise.all([
+        state.client.from('sessions').select('*').eq('id', sid).maybeSingle(),
+        state.client.from('session_players').select('*').eq('session_id', sid).order('joined_at', { ascending: true }),
+        state.client.from('matches').select('*').eq('session_id', sid).order('created_at', { ascending: false })
+      ]);
+      var sres = first[0], pres = first[1], mres = first[2];
+      if (sres.error) throw normalizeError(sres.error);
+      if (pres.error) throw normalizeError(pres.error);
+      if (mres.error) throw normalizeError(mres.error);
+      if (state.lobbyId !== sid) {
+        result = false;
+      } else if (!sres.data) {
+        loseLobby('This session is no longer available.');
+        result = false;
+      } else if (sres.data.status === 'ended') {
+        loseLobby('This session has ended.', '');
+        result = false;
+      } else {
+        var sess = sres.data;
+        var players = pres.data || [];
+        var matches = mres.data || [];
+        var mySeat = players.find(function (p) {
+          return p.user_id === state.user.id && p.state !== 'removed' && p.state !== 'left';
+        });
+        if (!mySeat) {
+          var mine = players.find(function (p) { return p.user_id === state.user.id; });
+          if (mine && mine.state === 'left') loseLobby('You left this session.', '');
+          else if (mine && mine.state === 'removed') loseLobby('You were removed from this session.', 'error');
+          else loseLobby('You are no longer seated in this session.', 'error');
+          result = false;
+        } else {
+          var myMatch = matches.find(function (m) {
+            return (m.status === 'active' || m.status === 'disputed') && (m.a_user_id === state.user.id || m.b_user_id === state.user.id);
+          }) || null;
+
+          var subsPromise = (async function () {
+            var subs = [];
+            for (var i = 0; i < matches.length; i += 50) {
+              var ids = matches.slice(i, i + 50).map(function (m) { return m.id; });
+              var subres = await state.client.from('match_submissions').select('*').in('match_id', ids);
+              if (subres.error) throw normalizeError(subres.error);
+              subs = subs.concat(subres.data || []);
+            }
+            return subs;
+          })();
+          var contactPromise = myMatch
+            ? rpc('api_get_match_contact', { p_match_id: myMatch.id }).catch(function () { return null; })
+            : Promise.resolve(null);
+          var extras = await Promise.all([subsPromise, contactPromise]);
+          if (state.lobbyId !== sid) {
+            result = false;
+          } else {
+            var prevMatch = state.myMatch;
+            state.session = sess;
+            state.players = players;
+            state.matches = matches;
+            state.submissions = extras[0];
+            state.mySeat = mySeat;
+            state.myMatch = myMatch;
+            state.contact = extras[1];
+            state.lobbyLoaded = true;
+
+            var mid = myMatch ? myMatch.id : null;
+            if (state.draftMatchId !== mid) {
+              state.draftMatchId = mid;
+              state.scoreDraft = null;
+              state.editingScore = false;
+            }
+            if (!myMatch) { state.scoreDraft = null; state.editingScore = false; }
+
+            var readyIds = new Set(players.filter(function (p) { return p.state === 'ready'; }).map(function (p) { return p.id; }));
+            Array.from(state.selected).forEach(function (id) { if (!readyIds.has(id)) state.selected.delete(id); });
+
+            if (!opts.initial) {
+              if (myMatch) {
+                if (!prevMatch || prevMatch.id !== myMatch.id) {
+                  toast('Match found vs ' + opponentName(myMatch), 'good');
+                } else if (prevMatch.status !== myMatch.status && myMatch.status === 'disputed') {
+                  toast('Opponent submitted a different score. Check both entries.', 'error');
+                }
+              } else if (prevMatch) {
+                var oldMatch = matches.find(function (m) { return m.id === prevMatch.id; });
+                if (oldMatch && oldMatch.status === 'completed') {
+                  var iWon = oldMatch.winner_user_id === state.user.id;
+                  toast('Score confirmed · ' + (iWon ? 'you win.' : 'opponent wins.'), 'good');
+                } else if (oldMatch && oldMatch.status === 'voided') {
+                  toast('Match voided.');
+                }
+              }
+            }
+            state.lastMatchId = mid;
+
+            matches.forEach(function (m) { state.matchLookup.set(m.id, m); });
+            renderLobby();
+            result = true;
+          }
+        }
+      }
+    } catch (e) {
+      if (opts.initial) {
+        loseLobby('Couldn’t load this lobby: ' + formatError(e), 'error');
+      } else {
+        console.warn('Lobby refresh failed', e);
+      }
+      result = false;
+    } finally {
+      state.lobbyRefreshing = false;
+    }
+    var finalResult = result;
+    if (state.lobbyRefreshAgain) {
+      state.lobbyRefreshAgain = false;
+      var againInitial = state.lobbyRefreshAgainInitial;
+      state.lobbyRefreshAgainInitial = false;
+      if (state.route === 'lobby' && state.lobbyId === sid && state.user) {
+        finalResult = await refreshLobby({ initial: againInitial, silent: !againInitial });
+      }
+    }
+    var waiters = state.lobbyRefreshWaiters;
+    state.lobbyRefreshWaiters = [];
+    waiters.forEach(function (resolve) { resolve(finalResult); });
+    return finalResult;
+  }
+  function scheduleRefresh() {
+    if (state.refreshTimer) window.clearTimeout(state.refreshTimer);
+    state.refreshTimer = window.setTimeout(function () {
+      state.refreshTimer = null;
+      if (state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+    }, 160);
+  }
+  function subscribeLobby() {
+    stopRealtime();
+    var sid = state.lobbyId, uid = state.user.id;
+    if (!sid || !state.client) return;
+    var channel = state.client.channel('lobby:' + sid, { config: { presence: { key: uid } } });
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: 'id=eq.' + sid }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'session_players', filter: 'session_id=eq.' + sid }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches', filter: 'session_id=eq.' + sid }, scheduleRefresh)
+      .on('presence', { event: 'sync' }, function () {
+        try {
+          var st = channel.presenceState() || {};
+          state.online = new Set(Object.keys(st));
+        } catch (e) { /* ignore */ }
+        renderOnlineOnly();
+      })
+      .subscribe(function (status) {
+        if (status === 'SUBSCRIBED') {
+          try {
+            channel.track({ user_id: uid, name: state.profile ? state.profile.display_name : '' }).catch(function () {});
+          } catch (e) { /* ignore */ }
+          refreshLobby({ silent: true });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('Realtime channel status:', status);
+        }
+      });
+    state.channel = channel;
+  }
+  function startPoll() {
+    stopPoll();
+    state.pollTimer = window.setInterval(function () {
+      if (state.route === 'lobby' && state.lobbyId && document.visibilityState === 'visible') {
+        refreshLobby({ silent: true });
+      }
+    }, 12000);
+  }
+  function renderOnlineOnly() {
+    var el = document.getElementById('onlineCount');
+    if (el) el.textContent = Math.max(state.online.size, 1) + ' online';
+  }
+  function updateTopbarSession() {
+    var host = $('#topbarSession');
+    if (!host) return;
+    if (state.route !== 'lobby' || !state.session) {
+      host.hidden = true; host.innerHTML = '';
+      return;
+    }
+    var s = state.session;
+    host.hidden = false;
+    host.innerHTML =
+      '<div class="session-title-wrap">' +
+        '<span class="session-title" title="' + esc(s.name) + '">' + esc(s.name) + '</span>' +
+        '<span class="session-code" title="Session code">' + esc(s.code) + '</span>' +
+        '<button type="button" class="icon-chip" data-action="copy-code">Copy code</button>' +
+        '<button type="button" class="icon-chip" data-action="copy-link">Copy link</button>' +
+      '</div>' +
+      '<span class="session-meta"><span class="live-dot"></span><span class="online-count" id="onlineCount">' + Math.max(state.online.size, 1) + ' online</span>' +
+        '<span class="meta-dot">·</span><span>' + (s.matchmaking_mode === 'auto' ? 'Automatic' : 'Manual draw') + '</span></span>';
+  }
+
+  /* ---------------------------------------------------------------- lobby rendering */
+  function activeMatchList() {
+    return state.matches.filter(function (m) { return m.status === 'active' || m.status === 'disputed'; });
+  }
+  function renderHostStrip() {
+    if (!isHost()) return '';
+    var mode = state.session.matchmaking_mode;
+    var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
+    var selCount = state.selected.size;
+    var modeButtons = '';
+    if (mode === 'manual') {
+      modeButtons =
+        '<button type="button" class="btn btn-gold btn-sm" data-action="draw-random"' + (readyCount < 2 ? ' disabled' : '') + '>Draw pair</button>' +
+        '<button type="button" class="btn btn-olight btn-sm" data-action="pair-selected"' + (selCount !== 2 ? ' disabled' : '') + '>Pair selected' + (selCount ? ' (' + selCount + '/2)' : '') + '</button>';
+    } else {
+      modeButtons = '<span class="auto-note">' + readyCount + ' ready</span>';
+    }
+    return '<section class="host-strip" aria-label="Host controls">' +
+      '<div class="host-strip-head"><div><p class="host-kicker">Host controls</p><h2>' + (mode === 'manual' ? 'Manual draw' : 'Automatic matchmaking') + '</h2></div><span class="host-pill">Host</span></div>' +
+      '<div class="host-row">' +
+        '<div class="mode-switch"><span class="host-label">Matching</span><div class="seg-dark" role="group" aria-label="Matchmaking mode">' +
+          '<button type="button" class="seg-btn' + (mode === 'manual' ? ' is-active' : '') + '" data-action="set-mode" data-mode="manual" aria-pressed="' + (mode === 'manual') + '">Manual</button>' +
+          '<button type="button" class="seg-btn' + (mode === 'auto' ? ' is-active' : '') + '" data-action="set-mode" data-mode="auto" aria-pressed="' + (mode === 'auto') + '">Automatic</button>' +
+        '</div></div>' +
+        '<p class="host-mode-help">' + (mode === 'manual' ? 'Players press Ready; you draw the pair.' : 'Two Ready players are paired automatically.') + '</p>' +
+        '<div class="host-actions">' +
+          '<button type="button" class="btn btn-olight btn-sm" data-action="open-invite">+ Add player</button>' +
+          modeButtons +
+          '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="end-session">End session</button>' +
+        '</div>' +
+      '</div></section>';
+  }
+  function friendInlineHtml() {
+    var p = state.profile;
+    if (p && p.friend_code) {
+      return '<span class="friend-inline"><span class="friend-label">Your friend code</span>' +
+        '<code class="friend-code">' + esc(p.friend_code) + '</code>' +
+        '<button type="button" class="btn-inline-link" data-action="copy-friend">Copy</button></span>';
+    }
+    return '<span class="friend-inline friend-inline--empty"><span class="friend-label">Friend code</span>' +
+      '<button type="button" class="btn-inline-link" data-action="open-profile">Add your Steam friend code</button></span>';
+  }
+  function renderYourStation() {
+    if (state.myMatch) return renderMatchFocus();
+    var seat = state.mySeat;
+    var mode = state.session.matchmaking_mode;
+    var s = seat.state;
+    var title, copy;
+    if (s === 'ready') {
+      title = 'Ready to play';
+      copy = mode === 'auto' ? 'You are in the queue. Two Ready players are paired instantly.' : 'You are on the Ready list. The host will draw a pair.';
+    } else if (s === 'break') {
+      title = 'On a break';
+      copy = 'You will not be matched until you return to the pool.';
+    } else {
+      title = 'Not ready yet';
+      copy = mode === 'auto' ? 'Press Ready to join the queue. Two Ready players are paired instantly.' : 'Press Ready when you want the host to draw you.';
+    }
+    var actions = '';
+    if (s === 'break') {
+      actions = '<button type="button" class="btn btn-outline" data-action="set-break" data-break="0">I’m back</button>';
+    } else {
+      actions =
+        (s === 'ready'
+          ? '<button type="button" class="btn btn-outline" data-action="set-ready" data-ready="0">Cancel ready</button>'
+          : '<button type="button" class="btn btn-ready" data-action="set-ready" data-ready="1">Ready up</button>') +
+        '<button type="button" class="btn btn-ghost" data-action="set-break" data-break="1">Take a break</button>';
+    }
+    return '<section class="card lobby-card station-card station-card--' + esc(s) + '">' +
+      '<div class="station-head"><div><p class="eyebrow-small">Your status</p><h2>' + title + '</h2></div>' +
+      '<span class="status-chip st-' + esc(s) + '">' + esc(seatStatusLabel(s)) + '</span></div>' +
+      '<p class="station-copy">' + copy + '</p>' +
+      '<div class="station-actions">' + actions + '</div>' +
+      '<div class="station-foot">' + friendInlineHtml() +
+        (isHost() ? '' : '<button type="button" class="btn-textlike" data-action="leave-session">Leave session</button>') +
+      '</div></section>';
+  }
+  function currentScoreDraft(m, sub) {
+    if (state.scoreDraft && state.scoreDraft.matchId === m.id) return state.scoreDraft;
+    return { matchId: m.id, for: sub ? String(sub.score_for) : '', opp: sub ? String(sub.score_against) : '' };
+  }
+  function renderScoreForm(m, sub, disputed) {
+    var draft = currentScoreDraft(m, sub);
+    var race = state.session.race_to;
+    var editingExisting = !!sub && !disputed;
+    var btnLabel = disputed ? 'Resubmit score' : (editingExisting ? 'Update score' : 'Submit score');
+    return '<form class="score-form" id="scoreForm" data-match-id="' + esc(m.id) + '" novalidate>' +
+      '<p class="score-title">' + (disputed ? 'Resubmit the agreed score' : (editingExisting ? 'Edit your score' : 'Submit the result')) + '</p>' +
+      '<div class="score-inputs">' +
+        '<label class="score-field"><span>Your score</span><input id="scoreFor" type="number" min="0" max="99" step="1" inputmode="numeric" autocomplete="off" value="' + esc(draft.for) + '" aria-label="Your score"></label>' +
+        '<span class="score-dash" aria-hidden="true">–</span>' +
+        '<label class="score-field"><span>' + esc(opponentName(m)) + '’s score</span><input id="scoreOpp" type="number" min="0" max="99" step="1" inputmode="numeric" autocomplete="off" value="' + esc(draft.opp) + '" aria-label="' + esc(opponentName(m)) + '’s score"></label>' +
+      '</div>' +
+      '<p class="score-hint">First to ' + race + '. Winning entry: ' + race + '–0, ' + race + '–1 or ' + race + '–2.</p>' +
+      '<div class="score-actions"><button type="submit" class="btn btn-ink" id="scoreSubmitBtn">' + btnLabel + '</button>' +
+        (editingExisting && state.editingScore ? '<button type="button" class="btn btn-ghost btn-sm" data-action="cancel-edit-score">Cancel</button>' : '') +
+      '</div></form>';
+  }
+  function renderMatchFocus() {
+    var m = state.myMatch;
+    var sub = mySubmissionFor(m);
+    var oppSub = otherSubmissionFor(m);
+    var oppName = opponentName(m);
+    var disputed = m.status === 'disputed';
+    var contact = state.contact;
+    var contactHtml;
+    if (contact && contact.friend_code) {
+      contactHtml = '<span class="field-label">' + esc(oppName) + '’s Steam friend code</span>' +
+        '<div class="contact-code-row"><code class="contact-code">' + esc(contact.friend_code) + '</code>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="copy-opponent-code" data-code="' + esc(contact.friend_code) + '">Copy</button></div>' +
+        '<p class="match-help">Add them on Steam, then host the match.</p>';
+    } else if (contact && contact.friend_code_saved === false) {
+      contactHtml = '<span class="field-label">' + esc(oppName) + '’s Steam friend code</span>' +
+        '<p class="match-missing">' + esc(oppName) + ' hasn’t saved a friend code yet.</p>' +
+        '<p class="match-help">You can still arrange the match in chat. They can add it under Profile.</p>';
+    } else {
+      contactHtml = '<span class="field-label">Steam friend code</span><p class="match-help">Couldn’t load the friend code right now. Refresh in a moment.</p>';
+    }
+
+    var scoreHtml;
+    if (disputed) {
+      var claimsHtml = '';
+      if (sub && oppSub) {
+        claimsHtml = '<div class="claim-grid">' +
+          '<div><span class="claim-label">Your entry</span><strong>You ' + sub.score_for + ' – ' + sub.score_against + ' ' + esc(oppName) + '</strong></div>' +
+          '<div><span class="claim-label">' + esc(oppName) + '’s entry</span><strong>You ' + oppSub.score_against + ' – ' + oppSub.score_for + ' ' + esc(oppName) + '</strong></div>' +
+          '</div>';
+      } else {
+        claimsHtml = '<p class="score-hint">Both players have submitted different scores.</p>';
+      }
+      scoreHtml = '<div class="dispute-box"><p class="score-title">Scores don’t match</p>' + claimsHtml +
+        '<p class="score-hint">Agree on the real result, correct your entry below and resubmit.</p></div>' +
+        renderScoreForm(m, sub, true);
+    } else if (sub && !state.editingScore) {
+      scoreHtml = '<div class="score-submitted"><p class="score-title">Score submitted</p>' +
+        '<div class="submitted-line"><span class="you">You ' + sub.score_for + '</span><span class="score-dash">–</span><span>' + sub.score_against + ' ' + esc(oppName) + '</span></div>' +
+        '<p class="score-hint">Waiting for ' + esc(oppName) + ' to submit their score.</p>' +
+        '<div class="score-actions"><button type="button" class="btn btn-outline btn-sm" data-action="edit-score">Edit score</button></div></div>';
+    } else {
+      scoreHtml = renderScoreForm(m, sub, false);
+    }
+
+    return '<section class="card lobby-card match-focus' + (disputed ? ' is-disputed' : '') + '">' +
+      '<div class="match-head"><div><p class="eyebrow-small">Your match</p><h2>You <span class="vs-small">vs</span> ' + esc(oppName) + '</h2></div>' +
+      '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span></div>' +
+      '<div class="match-body">' +
+        '<div class="match-side-card">' + contactHtml + '</div>' +
+        '<div class="score-zone">' + scoreHtml + '</div>' +
+      '</div>' +
+      (isHost() ? '<div class="match-foot"><button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button></div>' : '') +
+      '</section>';
+  }
+  function renderFloor() {
+    var active = activeMatchList();
+    if (!active.length) return '<p class="empty-line">No active matches right now.</p>';
+    return '<div class="floor-list">' + active.map(function (m) {
+      return '<div class="floor-row">' +
+        '<div class="floor-main"><div class="floor-players">' + esc(m.a_name) +
+          (m.a_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
+          ' <span class="vs-small">vs</span> ' + esc(m.b_name) +
+          (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') + '</div>' +
+          '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span>' +
+          '<span class="time-text">' + fmtTime(m.created_at) + '</span></div></div>' +
+        '<div class="floor-side"><button type="button" class="btn-mini" data-action="open-match" data-match-id="' + esc(m.id) + '">Details</button>' +
+          (isHost() ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
+        '</div></div>';
+    }).join('') + '</div>';
+  }
+  function renderSeatRow(p, kind) {
+    var self = p.user_id === state.user.id;
+    var hostSeat = p.user_id === state.session.host_id;
+    var badges = (hostSeat ? ' <span class="badge badge-host">Host</span>' : '') + (self ? ' <span class="badge badge-you">You</span>' : '');
+    var actions = [];
+    if (isHost()) {
+      if (kind === 'invited') {
+        actions.push('<span class="invite-chip">' + esc(p.invite_code || '') + '</span>');
+        actions.push('<button type="button" class="btn-mini" data-action="copy-invite-code" data-code="' + esc(p.invite_code || '') + '">Copy code</button>');
+        actions.push('<button type="button" class="btn-mini" data-action="copy-invite-link" data-code="' + esc(p.invite_code || '') + '">Copy link</button>');
+        actions.push('<button type="button" class="btn-mini danger" data-action="remove-player" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '">Remove</button>');
+      } else if (!self) {
+        if (state.session.matchmaking_mode === 'manual' && p.state === 'ready') {
+          var sel = state.selected.has(p.id);
+          actions.push('<button type="button" class="btn-mini' + (sel ? ' is-selected' : '') + '" data-action="toggle-select" data-player-id="' + esc(p.id) + '" aria-pressed="' + sel + '">' + (sel ? 'Selected' : 'Select') + '</button>');
+        }
+        if (p.state === 'pool' || p.state === 'ready') actions.push('<button type="button" class="btn-mini" data-action="break-player" data-player-id="' + esc(p.id) + '">Break</button>');
+        if (p.state === 'break') actions.push('<button type="button" class="btn-mini" data-action="return-player" data-player-id="' + esc(p.id) + '">Return</button>');
+        if (p.user_id) actions.push('<button type="button" class="btn-mini" data-action="make-host" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '">Make host</button>');
+        actions.push('<button type="button" class="btn-mini danger" data-action="remove-player" data-player-id="' + esc(p.id) + '" data-name="' + esc(p.display_name) + '" data-matched="' + (p.state === 'matched' ? '1' : '0') + '">Remove</button>');
+      }
+    }
+    var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm');
+    return '<div class="seat-row">' + av +
+      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + badges + '</div>' +
+      (actions.length ? '<div class="seat-actions">' + actions.join('') + '</div>' : '') +
+      '</div>';
+  }
+  function renderSeatGroup(kind, title, seats, opts) {
+    opts = opts || {};
+    if (opts.hideEmpty && !seats.length) return '';
+    var body = seats.length ? seats.map(function (p) { return renderSeatRow(p, kind); }).join('') :
+      (opts.empty ? '<p class="empty-line">' + esc(opts.empty) + '</p>' : '');
+    return '<section class="seat-group seat-group--' + kind + '">' +
+      '<div class="seat-group-head"><h3><span class="status-dot st-' + kind + '"></span>' + esc(title) + ' <span class="group-count">' + seats.length + '</span></h3>' +
+      (opts.hint ? '<span class="group-hint">' + esc(opts.hint) + '</span>' : '') + '</div>' +
+      '<div class="seat-list">' + body + '</div></section>';
+  }
+  function renderPeople() {
+    var all = activeSeats();
+    var ready = all.filter(function (p) { return p.state === 'ready'; }).sort(function (a, b) {
+      return String(a.ready_at || '').localeCompare(String(b.ready_at || ''));
+    });
+    var pool = all.filter(function (p) { return p.state === 'pool'; }).sort(function (a, b) {
+      return String(a.joined_at || '').localeCompare(String(b.joined_at || ''));
+    });
+    var brk = all.filter(function (p) { return p.state === 'break'; }).sort(function (a, b) {
+      return String(a.updated_at || '').localeCompare(String(b.updated_at || ''));
+    });
+    var html = '';
+    html += renderSeatGroup('ready', 'Ready', ready, {
+      empty: 'No one is ready yet.',
+      hint: isHost() && state.session.matchmaking_mode === 'manual' ? 'Select two to pair manually' : ''
+    });
+    html += renderSeatGroup('pool', 'Pool', pool, { empty: 'No one is waiting in the pool.' });
+    html += renderSeatGroup('break', 'Breakroom', brk, { empty: 'Breakroom is empty.' });
+    if (isHost()) {
+      html += renderSeatGroup('invited', 'Invites', invitedSeats().sort(function (a, b) {
+        return String(a.joined_at || '').localeCompare(String(b.joined_at || ''));
+      }), { empty: 'No open invites.', hideEmpty: false });
+    }
+    return html;
+  }
+  function computeStandings(seats, matches) {
+    var stats = new Map();
+    function ensure(uid, name) {
+      if (!uid) return null;
+      if (!stats.has(uid)) stats.set(uid, { user_id: uid, name: name, wins: 0, losses: 0, played: 0 });
+      return stats.get(uid);
+    }
+    (seats || []).forEach(function (p) {
+      if (p.user_id && ['removed', 'left', 'invited'].indexOf(p.state) < 0) ensure(p.user_id, p.display_name);
+    });
+    (matches || []).forEach(function (m) {
+      if (m.status !== 'completed' || !m.winner_user_id) return;
+      var aWon = m.winner_user_id === m.a_user_id;
+      var winner = ensure(aWon ? m.a_user_id : m.b_user_id, aWon ? m.a_name : m.b_name);
+      var loser = ensure(aWon ? m.b_user_id : m.a_user_id, aWon ? m.b_name : m.a_name);
+      if (winner) { winner.wins++; winner.played++; }
+      if (loser) { loser.losses++; loser.played++; }
+    });
+    return Array.from(stats.values()).sort(function (a, b) {
+      return (b.wins - a.wins) ||
+        ((b.played ? b.wins / b.played : 0) - (a.played ? a.wins / a.played : 0)) ||
+        a.name.localeCompare(b.name);
+    });
+  }
+  function renderStandingsTable(rows) {
+    if (!rows.length) return '<p class="side-empty">No players yet.</p>';
+    var uid = state.user.id;
+    return '<table class="standings-table"><thead><tr><th>#</th><th>Player</th><th class="num">W</th><th class="num">L</th><th class="num">Win%</th></tr></thead><tbody>' +
+      rows.map(function (r, i) {
+        return '<tr' + (r.user_id === uid ? ' class="is-you"' : '') + '>' +
+          '<td class="rank">' + (i + 1) + '</td>' +
+          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm') + '<span>' + esc(r.name) + '</span></span></td>' +
+          '<td class="num">' + r.wins + '</td><td class="num">' + r.losses + '</td><td class="num">' + formatPct(r.wins, r.played) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  function matchScoreDisplay(m) {
+    if (m.status === 'completed') return { text: m.score_a + '–' + m.score_b, dim: false };
+    if (m.status === 'voided' && m.score_a != null && m.score_b != null) return { text: 'was ' + m.score_a + '–' + m.score_b, dim: true };
+    if (m.status === 'disputed') return { text: '?', dim: true };
+    if (m.status === 'voided') return { text: 'void', dim: true };
+    return { text: '—', dim: true };
+  }
+  function renderHistoryItem(m, opts) {
+    opts = opts || {};
+    var sc = matchScoreDisplay(m);
+    var showVoid = opts.hostControls && isHost() && state.session && state.session.status === 'live' && m.status !== 'voided';
+    return '<div class="hist-item" data-action="open-match" data-match-id="' + esc(m.id) + '" role="button" tabindex="0" aria-label="Open match details: ' + esc(m.a_name) + ' vs ' + esc(m.b_name) + '">' +
+      '<div class="hist-main"><div class="hist-players">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
+      '<div class="hist-meta">' + esc(matchStatusLabel(m.status)) + ' · ' + fmtDate(m.created_at) + '</div></div>' +
+      '<span class="hist-score' + (sc.dim ? ' is-dim' : '') + '">' + esc(sc.text) + '</span>' +
+      (showVoid ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
+      '</div>';
+  }
+  function renderSideTabs() {
+    var histCount = state.matches.length;
+    return '<button type="button" role="tab" class="side-tab' + (state.sideTab === 'standings' ? ' is-active' : '') + '" data-action="side-tab" data-tab="standings" aria-selected="' + (state.sideTab === 'standings') + '">Standings</button>' +
+      '<button type="button" role="tab" class="side-tab' + (state.sideTab === 'history' ? ' is-active' : '') + '" data-action="side-tab" data-tab="history" aria-selected="' + (state.sideTab === 'history') + '">History <span class="tab-count">' + histCount + '</span></button>';
+  }
+  function renderHistoryPanel() {
+    if (!state.matches.length) return '<p class="side-empty">No matches yet. Draw or ready up to start one.</p>';
+    return '<div class="hist-list">' + state.matches.map(function (m) { return renderHistoryItem(m, { hostControls: true }); }).join('') + '</div>';
+  }
+  function renderStandingsPanel() {
+    var rows = computeStandings(state.players, state.matches);
+    return '<div class="standings-wrap">' + renderStandingsTable(rows) +
+      '<p class="side-foot">Current session · confirmed matches only</p></div>';
+  }
+  function renderSide() {
+    var tabs = $('#sideTabs'), panel = $('#sidePanel');
+    if (!tabs || !panel) return;
+    tabs.innerHTML = renderSideTabs();
+    panel.innerHTML = state.sideTab === 'history' ? renderHistoryPanel() : renderStandingsPanel();
+  }
+  function renderLobby() {
+    if (!state.session || !state.mySeat) return;
+    $('#lobbyLoading').hidden = true;
+    $('#lobbyContent').hidden = false;
+    updateTopbarSession();
+    var activeEl = document.activeElement;
+    var activeId = activeEl && (activeEl.id === 'scoreFor' || activeEl.id === 'scoreOpp') ? activeEl.id : null;
+    var selStart = null, selEnd = null;
+    if (activeId) {
+      try { selStart = activeEl.selectionStart; selEnd = activeEl.selectionEnd; } catch (e) { /* ignore */ }
+    }
+    $('#hostStrip').innerHTML = renderHostStrip();
+    $('#hostStrip').hidden = !isHost();
+    $('#yourStation').innerHTML = renderYourStation();
+    var floor = renderFloor();
+    $('#activeMatches').innerHTML = floor;
+    $('#activeCount').textContent = String(activeMatchList().length);
+    $('#playersSummary').textContent = activeSeats().length + ' in lobby · ' + invitedSeats().length + ' invited';
+    $('#peopleLists').innerHTML = renderPeople();
+    renderSide();
+    document.title = state.myMatch ? '● Match found · Match Draw' : 'Match Draw — Absolver community matchmaking';
+    if (activeId) {
+      var el = document.getElementById(activeId);
+      if (el) {
+        try { el.focus({ preventScroll: true }); if (selStart != null) el.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------- actions / forms */
+  async function withBusyButton(btn, fn, label) {
+    if (!btn) return fn();
+    var oldHtml = btn.innerHTML;
+    var oldDisabled = btn.disabled;
+    btn.disabled = true;
+    if (label) btn.textContent = label;
+    try { return await fn(); }
+    finally {
+      if (btn.isConnected) { btn.disabled = oldDisabled; btn.innerHTML = oldHtml; }
+    }
+  }
+  async function act(btn, fn) {
+    return withBusyButton(btn, async function () {
+      try { return await fn(); }
+      catch (e) { toast(formatError(e), 'error'); return null; }
+    });
+  }
+  async function submitScoreForm(form) {
+    var m = state.myMatch;
+    if (!m) return;
+    var forEl = $('#scoreFor', form), oppEl = $('#scoreOpp', form);
+    if (!forEl || !oppEl) return;
+    var rawF = forEl.value.trim(), rawO = oppEl.value.trim();
+    if (!/^\d+$/.test(rawF) || !/^\d+$/.test(rawO)) {
+      toast('Enter whole-number scores for both players.', 'error');
+      (rawF ? oppEl : forEl).focus();
+      return;
+    }
+    var my = parseInt(rawF, 10), opp = parseInt(rawO, 10);
+    var race = state.session.race_to;
+    if (!((my === race && opp < race) || (opp === race && my < race))) {
+      toast('First to ' + race + ': winning score must be ' + race + ' with the opponent below ' + race + '.', 'error');
+      return;
+    }
+    var btn = $('#scoreSubmitBtn', form);
+    var result = await withBusyButton(btn, async function () {
+      try {
+        return await rpc('api_submit_score', { p_match_id: m.id, p_my_score: my, p_opp_score: opp });
+      } catch (e) { toast(formatError(e), 'error'); return null; }
+    });
+    if (!result) return;
+    state.scoreDraft = null;
+    state.editingScore = false;
+    await refreshLobby({ silent: true });
+    if (result.status === 'completed') toast('Score confirmed. Both players are back in the pool.', 'good');
+    else if (result.status === 'disputed') toast('Scores don’t match. Check both entries and resubmit.', 'error');
+    else toast('Score submitted. Waiting for ' + opponentName(m) + '.', 'good');
+  }
+
+  async function handleCreate(ev) {
+    ev.preventDefault();
+    showHomeNotice('');
+    if (!state.profile) { openProfileDialog({ required: true }); return; }
+    var name = $('#createName').value.trim();
+    if (!name) { toast('Enter a session name.', 'error'); $('#createName').focus(); return; }
+    var btn = $('#createSubmit');
+    await withBusyButton(btn, async function () {
+      try {
+        var sess = await rpc('api_create_session', { p_name: name, p_mode: 'manual' });
+        $('#createName').value = '';
+        await enterLobby(sess.id);
+      } catch (e) { toast(formatError(e), 'error'); }
+    }, 'Creating…');
+  }
+  async function handleJoin(ev) {
+    ev.preventDefault();
+    showHomeNotice('');
+    if (!state.profile) { openProfileDialog({ required: true }); return; }
+    var code = $('#joinCode').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) { toast('Enter a 6-character session code.', 'error'); $('#joinCode').focus(); return; }
+    var btn = $('#joinSubmit');
+    await withBusyButton(btn, async function () {
+      try {
+        var sess = await rpc('api_join_session', { p_code: code });
+        $('#joinCode').value = '';
+        await enterLobby(sess.id);
+      } catch (e) { toast(formatError(e), 'error'); }
+    }, 'Joining…');
+  }
+  async function handleClaim(ev) {
+    ev.preventDefault();
+    showHomeNotice('');
+    if (!state.profile) { openProfileDialog({ required: true }); return; }
+    var code = $('#claimCode').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) { toast('Enter a 6-character invite code.', 'error'); $('#claimCode').focus(); return; }
+    var btn = ev.target.querySelector('button[type="submit"]');
+    await withBusyButton(btn, async function () {
+      try {
+        var sess = await rpc('api_claim_invite', { p_invite_code: code });
+        $('#claimCode').value = '';
+        await enterLobby(sess.id);
+      } catch (e) { toast(formatError(e), 'error'); }
+    }, 'Claiming…');
+  }
+
+  function resetInviteDialog() {
+    $('#inviteFormBody').hidden = false;
+    $('#inviteResultBody').hidden = true;
+    var err = $('#inviteError'); err.hidden = true; err.textContent = '';
+    $('#inviteName').value = '';
+    var btn = $('#inviteCreateBtn'); btn.hidden = false; btn.disabled = false; btn.textContent = 'Create invite';
+    $('#inviteCancelBtn').textContent = 'Close';
+  }
+  function openInviteDialog() {
+    if (!isHost()) return;
+    resetInviteDialog();
+    showDialog('inviteDialog');
+    window.setTimeout(function () { $('#inviteName').focus(); }, 40);
+  }
+  function showInviteError(msg) {
+    var el = $('#inviteError');
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.textContent = msg; el.hidden = false;
+  }
+  async function handleInviteSubmit(ev) {
+    ev.preventDefault();
+    if ($('#inviteResultBody').hidden === false) return;
+    var name = $('#inviteName').value.trim();
+    if (!name) { showInviteError('Enter a player name.'); $('#inviteName').focus(); return; }
+    showInviteError('');
+    var btn = $('#inviteCreateBtn');
+    var data = await withBusyButton(btn, async function () {
+      try {
+        return await rpc('api_invite_player', { p_session_id: state.lobbyId, p_display_name: name });
+      } catch (e) { showInviteError(formatError(e)); return null; }
+    }, 'Creating…');
+    if (!data) return;
+    $('#inviteResultName').textContent = data.display_name;
+    $('#inviteResultCode').textContent = data.invite_code;
+    $('#inviteResultLink').value = claimUrl(data.invite_code);
+    $('#inviteFormBody').hidden = true;
+    $('#inviteResultBody').hidden = false;
+    $('#inviteCreateBtn').hidden = true;
+    $('#inviteCancelBtn').textContent = 'Done';
+    refreshLobby({ silent: true });
+  }
+
+  /* ---------------------------------------------------------------- match + history dialogs */
+  async function openMatchDialog(matchId) {
+    var m = state.matchLookup.get(matchId);
+    if (!m) { toast('Match details are not available.', 'error'); return; }
+    var claims = state.submissions.filter(function (s) { return s.match_id === matchId; });
+    if (!claims.length) {
+      try {
+        var res = await state.client.from('match_submissions').select('*').eq('match_id', matchId);
+        if (!res.error && res.data) claims = res.data;
+      } catch (e) { /* ignore */ }
+    }
+    renderMatchDialog(m, claims);
+    showDialog('matchDialog');
+  }
+  function scoreClaimsHtml(m, claims) {
+    if (!claims || !claims.length) return '';
+    var order = claims.slice().sort(function (a, b) {
+      return (a.user_id === m.a_user_id ? 0 : 1) - (b.user_id === m.a_user_id ? 0 : 1);
+    });
+    return '<div class="claims-box"><h3>Score entries</h3>' + order.map(function (s) {
+      var isA = s.user_id === m.a_user_id;
+      var name = isA ? m.a_name : m.b_name;
+      return '<div class="claim-row"><span>' + esc(name) + (s.user_id === state.user.id ? ' (you)' : '') + '</span><b>' + s.score_for + '–' + s.score_against + '</b></div>';
+    }).join('') + '</div>';
+  }
+  function renderMatchDialog(m, claims) {
+    var winner = m.winner_user_id ? (m.winner_user_id === m.a_user_id ? m.a_name : m.b_name) : null;
+    var hasScore = m.score_a != null && m.score_b != null;
+    var rows = [];
+    rows.push(['Status', matchStatusLabel(m.status)]);
+    rows.push(['Session', sessionNameFor(m.session_id) || '—']);
+    if (winner) rows.push(['Winner', winner]);
+    rows.push(['Started', fmtDate(m.created_at)]);
+    if (m.completed_at) rows.push(['Completed', fmtDate(m.completed_at)]);
+    if (m.voided_at) rows.push(['Voided', fmtDate(m.voided_at)]);
+    var detailHtml = rows.map(function (r) {
+      return '<div class="detail-row"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
+    }).join('');
+    var canVoid = isHost() && state.session && state.session.status === 'live' && m.session_id === state.lobbyId && m.status !== 'voided';
+    var body =
+      '<div class="dialog-head"><div><p class="eyebrow-small">Match details</p>' +
+        '<h2 id="matchDialogTitle">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</h2>' +
+        '<p class="dialog-sub">' + esc(sessionNameFor(m.session_id) || 'Session match') + '</p></div>' +
+        '<button type="button" class="icon-btn" data-close-dialog="matchDialog" aria-label="Close match details">×</button></div>' +
+      '<div class="dialog-body">' +
+        '<div class="match-dialog-score"><div><div class="match-dialog-players">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
+          '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span>' +
+          (winner ? '<span class="time-text">Winner: ' + esc(winner) + '</span>' : '') + '</div></div>' +
+          '<div class="big-score">' + (hasScore ? m.score_a + '–' + m.score_b : '—') + '</div></div>' +
+        (detailHtml ? '<div class="detail-grid">' + detailHtml + '</div>' : '') +
+        (m.void_reason ? '<div class="void-reason"><strong>Void reason</strong>' + esc(m.void_reason) + '</div>' : '') +
+        scoreClaimsHtml(m, claims) +
+        (canVoid ? '<div class="match-foot"><button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button></div>' : '') +
+      '</div>';
+    $('#matchDialogBody').innerHTML = body;
+  }
+
+  async function openSessionHistory(sessionId) {
+    try {
+      var sess = (state.homeSessions || []).find(function (s) { return s.id === sessionId; });
+      if (!sess) {
+        var r = await state.client.from('sessions').select('*').eq('id', sessionId).maybeSingle();
+        if (r.error) throw normalizeError(r.error);
+        sess = r.data;
+      }
+      if (!sess) { toast('Session not found.', 'error'); return; }
+      var results = await Promise.all([
+        state.client.from('matches').select('*').eq('session_id', sessionId).order('created_at', { ascending: false }),
+        state.client.from('session_players').select('*').eq('session_id', sessionId).order('joined_at', { ascending: true })
+      ]);
+      if (results[0].error) throw normalizeError(results[0].error);
+      if (results[1].error) throw normalizeError(results[1].error);
+      var matches = results[0].data || [];
+      var players = results[1].data || [];
+      matches.forEach(function (m) { state.matchLookup.set(m.id, m); });
+      state.historySession = { session: sess, matches: matches, players: players };
+      renderSessionHistory();
+      showDialog('sessionHistoryDialog');
+    } catch (e) { toast(formatError(e), 'error'); }
+  }
+  function renderSessionHistory() {
+    var h = state.historySession;
+    if (!h) return;
+    var s = h.session;
+    var standings = computeStandings(h.players, h.matches);
+    var confirmed = h.matches.filter(function (m) { return m.status === 'completed'; }).length;
+    var rec = myRecord(h.matches);
+    var listHtml = h.matches.length
+      ? '<div class="hist-list">' + h.matches.map(function (m) { return renderHistoryItem(m, { hostControls: false }); }).join('') + '</div>'
+      : '<p class="empty-line">No matches were played in this session.</p>';
+    var body =
+      '<div class="dialog-head"><div><p class="eyebrow-small">Session history</p>' +
+        '<h2 id="sessionHistoryTitle">' + esc(s.name) + '</h2>' +
+        '<p class="dialog-sub">Code ' + esc(s.code) + ' · ' + (s.status === 'live' ? 'Live' : 'Ended') + ' · ' + fmtDate(s.created_at) + '</p></div>' +
+        '<button type="button" class="icon-btn" data-close-dialog="sessionHistoryDialog" aria-label="Close session history">×</button></div>' +
+      '<div class="dialog-body">' +
+        '<div class="history-summary-grid">' +
+          '<div class="mini-stat"><span>Confirmed</span><strong>' + confirmed + '</strong></div>' +
+          '<div class="mini-stat"><span>Players</span><strong>' + standings.length + '</strong></div>' +
+          '<div class="mini-stat"><span>Your record</span><strong>' + rec.wins + '–' + rec.losses + '</strong></div>' +
+        '</div>' +
+        '<div class="history-section-title"><span class="field-label">Standings</span></div>' +
+        renderStandingsTable(standings) +
+        '<div class="history-section-title"><span class="field-label">Matches</span>' +
+          (s.host_id === state.user.id ? '<button type="button" class="btn-mini" data-action="download-history-csv">Download CSV</button>' : '') +
+        '</div>' + listHtml +
+      '</div>';
+    $('#sessionHistoryBody').innerHTML = body;
+  }
+  function downloadHistoryCsv() {
+    var h = state.historySession;
+    if (!h) return;
+    function cell(v) {
+      var s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    var rows = [['match_id', 'status', 'player_a', 'player_b', 'score_a', 'score_b', 'winner', 'created_at', 'completed_at', 'voided_at', 'void_reason']];
+    h.matches.forEach(function (m) {
+      var winner = m.winner_user_id ? (m.winner_user_id === m.a_user_id ? m.a_name : m.b_name) : '';
+      rows.push([m.id, m.status, m.a_name, m.b_name, m.score_a == null ? '' : m.score_a, m.score_b == null ? '' : m.score_b, winner,
+        m.created_at, m.completed_at || '', m.voided_at || '', m.void_reason || '']);
+    });
+    var csv = '\ufeff' + rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = 'match-draw-' + h.session.code + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1200);
+    toast('CSV downloaded.');
+  }
+
+  /* ---------------------------------------------------------------- event handling */
+  async function handleDocumentClick(ev) {
+    var closer = ev.target && ev.target.closest ? ev.target.closest('[data-close-dialog]') : null;
+    if (closer) {
+      closeDialog(closer.getAttribute('data-close-dialog'));
+      return;
+    }
+    var target = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
+    if (!target) return;
+    var action = target.dataset.action;
+
+    switch (action) {
+      case 'open-profile':
+        openProfileDialog({ required: false });
+        return;
+      case 'copy-code':
+        copyText(state.session ? state.session.code : '', 'Session code copied.');
+        return;
+      case 'copy-link':
+        if (state.session) copyText(inviteUrl(state.session.code), 'Invite link copied.');
+        return;
+      case 'copy-friend':
+        if (state.profile && state.profile.friend_code) copyText(state.profile.friend_code, 'Friend code copied.');
+        else toast('Add a friend code in your profile first.', 'error');
+        return;
+      case 'copy-opponent-code':
+        copyText(target.dataset.code || '', 'Friend code copied.');
+        return;
+      case 'copy-invite-code':
+        copyText(target.dataset.code || '', 'Claim code copied.');
+        return;
+      case 'copy-invite-link':
+        if (target.dataset.code) copyText(claimUrl(target.dataset.code), 'Claim link copied.');
+        return;
+      case 'side-tab':
+        state.sideTab = target.dataset.tab === 'history' ? 'history' : 'standings';
+        renderSide();
+        return;
+      case 'open-match':
+        openMatchDialog(target.dataset.matchId);
+        return;
+      case 'home-history':
+        openSessionHistory(target.dataset.sessionId);
+        return;
+      case 'download-history-csv':
+        downloadHistoryCsv();
+        return;
+      case 'open-invite':
+        openInviteDialog();
+        return;
+      case 'home-rejoin': {
+        var joinCode = target.dataset.code || '';
+        await act(target, async function () {
+          var sess = await rpc('api_join_session', { p_code: joinCode });
+          showHomeNotice('');
+          await enterLobby(sess.id);
+        });
+        return;
+      }
+      case 'set-ready': {
+        var ready = target.dataset.ready === '1';
+        await act(target, async function () {
+          await rpc('api_set_ready', { p_session_id: state.lobbyId, p_ready: ready });
+          await refreshLobby({ silent: true });
+        });
+        return;
+      }
+      case 'set-break': {
+        var onBreak = target.dataset.break === '1';
+        await act(target, async function () {
+          await rpc('api_set_break', { p_session_id: state.lobbyId, p_break: onBreak });
+          await refreshLobby({ silent: true });
+        });
+        return;
+      }
+      case 'edit-score':
+        state.editingScore = true;
+        state.scoreDraft = null;
+        renderLobby();
+        return;
+      case 'cancel-edit-score':
+        state.editingScore = false;
+        state.scoreDraft = null;
+        renderLobby();
+        return;
+      case 'set-mode': {
+        var mode = target.dataset.mode;
+        if (!state.session || state.session.matchmaking_mode === mode) return;
+        var modeBeforeMatch = state.myMatch ? state.myMatch.id : null;
+        await act(target, async function () {
+          await rpc('api_set_mode', { p_session_id: state.lobbyId, p_mode: mode });
+          await refreshLobby({ silent: true });
+          var modeAfterMatch = state.myMatch ? state.myMatch.id : null;
+          if (modeAfterMatch === modeBeforeMatch) toast(mode === 'auto' ? 'Automatic matchmaking on.' : 'Manual draw on.');
+        });
+        return;
+      }
+      case 'draw-random': {
+        await act(target, async function () {
+          await rpc('api_draw_match', { p_session_id: state.lobbyId });
+          state.selected.clear();
+          await refreshLobby({ silent: true });
+          if (!state.myMatch) toast('Match drawn.');
+        });
+        return;
+      }
+      case 'pair-selected': {
+        var chosen = Array.from(state.selected);
+        if (chosen.length !== 2) { toast('Select two Ready players first.', 'error'); return; }
+        await act(target, async function () {
+          await rpc('api_draw_match', { p_session_id: state.lobbyId, p_player_a: chosen[0], p_player_b: chosen[1] });
+          state.selected.clear();
+          await refreshLobby({ silent: true });
+          if (!state.myMatch) toast('Pair drawn.');
+        });
+        return;
+      }
+      case 'toggle-select': {
+        var seatId = target.dataset.playerId;
+        if (!seatId) return;
+        if (state.selected.has(seatId)) state.selected.delete(seatId);
+        else if (state.selected.size >= 2) toast('Only two Ready players can be paired at once.', 'error');
+        else state.selected.add(seatId);
+        renderLobby();
+        return;
+      }
+      case 'break-player': {
+        var bpid = target.dataset.playerId;
+        await act(target, async function () {
+          await rpc('api_move_to_break', { p_session_id: state.lobbyId, p_player_id: bpid });
+          state.selected.delete(bpid);
+          await refreshLobby({ silent: true });
+        });
+        return;
+      }
+      case 'return-player': {
+        var rpid = target.dataset.playerId;
+        await act(target, async function () {
+          await rpc('api_return_to_pool', { p_session_id: state.lobbyId, p_player_id: rpid });
+          await refreshLobby({ silent: true });
+        });
+        return;
+      }
+      case 'make-host': {
+        var mhPid = target.dataset.playerId;
+        var mhSeat = state.players.find(function (p) { return p.id === mhPid; });
+        if (!mhSeat || !mhSeat.user_id) { toast('That player cannot be made host.', 'error'); return; }
+        var mhName = mhSeat.display_name;
+        var mhOk = await askConfirm({
+          title: 'Transfer host?',
+          body: 'Make ' + mhName + ' the host? You keep your seat but will lose host controls.',
+          confirmLabel: 'Transfer host',
+          danger: false
+        });
+        if (!mhOk) return;
+        await act(target, async function () {
+          await rpc('api_transfer_host', { p_session_id: state.lobbyId, p_new_host_id: mhSeat.user_id });
+          await refreshLobby({ silent: true });
+          toast('Host transferred to ' + mhName + '.');
+        });
+        return;
+      }
+      case 'remove-player': {
+        var rpPid = target.dataset.playerId;
+        var rpName = target.dataset.name || 'this player';
+        var rpMatched = target.dataset.matched === '1';
+        var rpSeat = state.players.find(function (p) { return p.id === rpPid; });
+        var rpInvited = rpSeat && rpSeat.state === 'invited';
+        var rpOk = await askConfirm({
+          title: rpInvited ? 'Delete invite?' : 'Remove player?',
+          body: rpInvited
+            ? 'Delete the invite seat for ' + rpName + '?'
+            : (rpMatched
+              ? rpName + ' is in an active match. Removing them will void that match and they will need a new invite to return.'
+              : 'Remove ' + rpName + ' from this session? They will need a new invite to return.'),
+          confirmLabel: rpInvited ? 'Delete invite' : 'Remove',
+          danger: true
+        });
+        if (!rpOk) return;
+        await act(target, async function () {
+          await rpc('api_remove_player', { p_session_id: state.lobbyId, p_player_id: rpPid });
+          state.selected.delete(rpPid);
+          await refreshLobby({ silent: true });
+          toast(rpInvited ? 'Invite deleted.' : rpName + ' removed.');
+        });
+        return;
+      }
+      case 'void-match': {
+        var vmId = target.dataset.matchId;
+        if (!vmId) return;
+        var vmRes = await askConfirm({
+          title: 'Void this match?',
+          body: 'Voided matches stay in history but do not count toward standings. Active matches return both players to the pool.',
+          confirmLabel: 'Void match',
+          danger: true,
+          withReason: true
+        });
+        if (!vmRes) return;
+        await act(target, async function () {
+          await rpc('api_void_match', { p_match_id: vmId, p_reason: (vmRes && vmRes.reason) || null });
+          if (dialogIsOpen('matchDialog')) closeDialog('matchDialog');
+          if (state.route === 'lobby' && state.lobbyId) await refreshLobby({ silent: true });
+          toast('Match voided.');
+        });
+        return;
+      }
+      case 'leave-session': {
+        var lvOk = await askConfirm({
+          title: 'Leave this session?',
+          body: 'Your seat will be released and you will return to the home screen.',
+          confirmLabel: 'Leave session',
+          danger: true
+        });
+        if (!lvOk) return;
+        await act(target, async function () {
+          await rpc('api_leave_session', { p_session_id: state.lobbyId });
+          leaveLobbyLocal();
+          clearUrl();
+          showView('home');
+          renderHome();
+          await loadHomeData();
+          toast('You left the session.');
+        });
+        return;
+      }
+      case 'end-session': {
+        var endOk = await askConfirm({
+          title: 'End this session?',
+          body: 'The lobby closes for everyone. Active matches are voided and the history stays available.',
+          confirmLabel: 'End session',
+          danger: true
+        });
+        if (!endOk) return;
+        await act(target, async function () {
+          await rpc('api_end_session', { p_session_id: state.lobbyId });
+          leaveLobbyLocal();
+          clearUrl();
+          showView('home');
+          renderHome();
+          await loadHomeData();
+          toast('Session ended.');
+        });
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  function handleDocumentInput(ev) {
+    var t = ev.target;
+    if (!t) return;
+    if (t.id === 'joinCode' || t.id === 'claimCode') {
+      var v = t.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (v !== t.value) t.value = v;
+      return;
+    }
+    if (t.id === 'scoreFor' || t.id === 'scoreOpp') {
+      var form = t.closest('#scoreForm');
+      if (!form) return;
+      var f = form.querySelector('#scoreFor'), o = form.querySelector('#scoreOpp');
+      state.scoreDraft = { matchId: form.dataset.matchId, for: f ? f.value : '', opp: o ? o.value : '' };
+    }
+  }
+  function handleDocumentKeydown(ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var t = ev.target;
+    if (!t || !t.classList || !t.classList.contains('hist-item')) return;
+    ev.preventDefault();
+    if (t.dataset.matchId) openMatchDialog(t.dataset.matchId);
+  }
+
+  function bindEvents() {
+    $('#profileBtn').addEventListener('click', function () {
+      if (state.user) openProfileDialog({ required: false });
+    });
+    $('#brandBtn').addEventListener('click', function () {
+      if (state.route === 'home') {
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      } else {
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      }
+    });
+    $('#profileForm').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      saveProfileFromForm();
+    });
+    $('#profileCloseX').addEventListener('click', function () {
+      if (!state.profileRequired) closeDialog('profileDialog');
+    });
+    $('#profileCancelBtn').addEventListener('click', function () {
+      if (!state.profileRequired) closeDialog('profileDialog');
+    });
+    $('#profileDialog').addEventListener('cancel', function (ev) {
+      if (state.profileRequired) ev.preventDefault();
+    });
+    $('#createForm').addEventListener('submit', handleCreate);
+    $('#joinForm').addEventListener('submit', handleJoin);
+    $('#claimForm').addEventListener('submit', handleClaim);
+    $('#refreshHomeBtn').addEventListener('click', refreshHome);
+    $('#bootRetry').addEventListener('click', function () { location.reload(); });
+    $('#inviteForm').addEventListener('submit', handleInviteSubmit);
+    $('#inviteCopyCode').addEventListener('click', function () {
+      copyText($('#inviteResultCode').textContent, 'Claim code copied.');
+    });
+    $('#inviteCopyLink').addEventListener('click', function () {
+      copyText($('#inviteResultLink').value, 'Claim link copied.');
+    });
+    document.addEventListener('submit', function (ev) {
+      if (ev.target && ev.target.id === 'scoreForm') {
+        ev.preventDefault();
+        submitScoreForm(ev.target);
+      }
+    });
+    document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('input', handleDocumentInput);
+    document.addEventListener('keydown', handleDocumentKeydown);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+    });
+    window.addEventListener('online', function () {
+      if (state.route === 'lobby' && state.lobbyId) refreshLobby({ silent: true });
+      else if (state.route === 'home' && state.booted) loadHomeData();
+    });
+  }
+
+  bindEvents();
+  boot();
+
+})();

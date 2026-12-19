@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Draw — Absolver community matchmaking</title>
+<meta name="description" content="Shared matchmaking lobby for the Absolver community. Ready up, get paired, swap friend codes and confirm scores together.">
+<meta name="theme-color" content="#121712">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121712'/%3E%3Cpath d='M32 9 49 22 32 55 15 22Z' fill='none' stroke='%23e6c587' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M22 28h20M27 36h10' stroke='%23f3eee4' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <button type="button" class="brand" id="brandBtn" aria-label="Match Draw home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3.5 32 15v10L20 36.5 8 25V15Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 20h14M16.5 25h7" stroke="#e6c587" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <span class="brand-text"><span class="brand-top">Absolver</span><span class="brand-bottom">Match Draw</span></span>
+    </button>
+    <div class="topbar-session" id="topbarSession" hidden></div>
+    <div class="topbar-right">
+      <button type="button" class="profile-btn" id="profileBtn" aria-label="Open profile">
+        <span class="avatar" id="profileAvatar">?</span>
+        <span class="profile-btn-text" id="profileBtnText">Set name</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ============================== HOME ============================== -->
+  <section class="view home-view" id="viewHome" hidden>
+    <div class="home-wrap">
+      <div class="hero">
+        <p class="eyebrow"><span class="eyebrow-rule"></span>Absolver community matchmaking</p>
+        <h1>Find a match.<br><em>Keep score.</em></h1>
+        <p class="hero-lead">A shared lobby for arranging player matches. Ready up, get paired, swap friend codes and confirm the result together.</p>
+      </div>
+
+      <div class="profile-strip" id="homeProfileStrip" hidden></div>
+
+      <div class="home-cards">
+        <form class="home-card card" id="createForm" autocomplete="off">
+          <div class="home-card-top">
+            <span class="step-dot">1</span>
+            <span class="eyebrow-small">Host a lobby</span>
+          </div>
+          <h2>Create a session</h2>
+          <p class="home-card-desc">Open a room and share its code with your players.</p>
+          <label class="field">
+            <span class="field-label">Session name</span>
+            <input id="createName" type="text" maxlength="40" placeholder="e.g. Friday sparring" required>
+          </label>
+          <button type="submit" class="btn btn-primary btn-block" id="createSubmit">Create session <span aria-hidden="true">→</span></button>
+        </form>
+
+        <form class="home-card card" id="joinForm" autocomplete="off">
+          <div class="home-card-top">
+            <span class="step-dot step-dot--alt">2</span>
+            <span class="eyebrow-small">Join a lobby</span>
+          </div>
+          <h2>Join a session</h2>
+          <p class="home-card-desc">Enter the 6-character code from the host.</p>
+          <label class="field">
+            <span class="field-label">Session code</span>
+            <input id="joinCode" class="code-input" type="text" maxlength="6" placeholder="ABC123" autocapitalize="characters" spellcheck="false" required>
+          </label>
+          <button type="submit" class="btn btn-ink btn-block" id="joinSubmit">Join session <span aria-hidden="true">→</span></button>
+        </form>
+      </div>
+
+      <div class="claim-strip card" id="claimStrip">
+        <div>
+          <span class="eyebrow-small">Have an invite?</span>
+          <p>Host added a seat for you? Enter its claim code.</p>
+        </div>
+        <form id="claimForm" class="claim-form" autocomplete="off">
+          <input id="claimCode" class="code-input code-input--sm" type="text" maxlength="6" placeholder="CLAIM1" autocapitalize="characters" spellcheck="false" aria-label="Invite claim code" required>
+          <button type="submit" class="btn btn-outline">Claim seat</button>
+        </form>
+      </div>
+
+      <div class="home-notice" id="homeNotice" hidden></div>
+
+      <section class="recent-section" id="recentSection" hidden>
+        <div class="section-row">
+          <div>
+            <p class="eyebrow-small">History</p>
+            <h2>Your sessions</h2>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="refreshHomeBtn">Refresh</button>
+        </div>
+        <div class="recent-list" id="recentSessions"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ============================== LOBBY ============================== -->
+  <section class="view lobby-view" id="viewLobby" hidden>
+    <div class="lobby-wrap">
+      <div class="loading-state" id="lobbyLoading">
+        <span class="spinner" aria-hidden="true"></span> Loading lobby…
+      </div>
+      <div id="lobbyContent" hidden>
+        <div id="hostStrip"></div>
+        <div class="lobby-grid">
+          <div class="lobby-main">
+            <div id="yourStation"></div>
+            <section class="card lobby-card">
+              <div class="card-head">
+                <h2>On the floor</h2>
+                <span class="count-pill" id="activeCount">0</span>
+              </div>
+              <div id="activeMatches"></div>
+            </section>
+            <section class="card lobby-card">
+              <div class="card-head">
+                <h2>Players</h2>
+                <span class="card-sub" id="playersSummary"></span>
+              </div>
+              <div id="peopleLists" class="people-lists"></div>
+            </section>
+          </div>
+          <aside class="lobby-aside">
+            <section class="card lobby-card side-card">
+              <div class="side-tabs" id="sideTabs" role="tablist" aria-label="Session information"></div>
+              <div id="sidePanel" role="tabpanel"></div>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer" id="siteFooter">
+  <div class="site-footer-inner">
+    <span>Match Draw · unofficially made for the Absolver community</span>
+    <span>Absolver © Sloclap / Devolver Digital</span>
+  </div>
+</footer>
+
+<!-- ============================== BOOT ============================== -->
+<div class="boot-screen" id="bootScreen">
+  <div class="boot-card">
+    <span class="spinner spinner--dark" aria-hidden="true"></span>
+    <span id="bootText">Connecting…</span>
+  </div>
+</div>
+<div class="boot-screen boot-screen--error" id="bootError" hidden>
+  <div class="boot-error-card card">
+    <p class="eyebrow-small">Connection problem</p>
+    <h1>Couldn’t open the lobby</h1>
+    <p id="bootErrorText"></p>
+    <button type="button" class="btn btn-primary" id="bootRetry">Try again</button>
+  </div>
+</div>
+
+<!-- ============================== DIALOGS ============================== -->
+<dialog class="dialog" id="profileDialog" aria-labelledby="profileTitle">
+  <form class="dialog-card" id="profileForm" novalidate autocomplete="off">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow-small" id="profileKicker">Player profile</p>
+        <h2 id="profileTitle">Your player card</h2>
+      </div>
+      <button type="button" class="icon-btn" id="profileCloseX" aria-label="Close profile">×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-note" id="profileIntro">Choose the name other players will see.</p>
+      <label class="field" for="profileName">
+        <span class="field-label">Display name</span>
+        <input id="profileName" type="text" maxlength="24" placeholder="Up to 24 characters" required>
+        <small class="field-help">Used when you create or join a session.</small>
+      </label>
+      <label class="field" for="profileFriend">
+        <span class="field-label">Steam friend code <em>optional</em></span>
+        <input id="profileFriend" type="text" maxlength="32" placeholder="e.g. 123456789" spellcheck="false">
+        <small class="field-help">Shown only to your opponent while you are matched. In Steam: Friends → Add a Friend.</small>
+      </label>
+      <p class="form-error" id="profileError" role="alert" hidden></p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" id="profileCancelBtn">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="profileSaveBtn">Save profile</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="inviteDialog" aria-labelledby="inviteTitle">
+  <form class="dialog-card" id="inviteForm" novalidate autocomplete="off">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow-small">Host</p>
+        <h2 id="inviteTitle">Add a player</h2>
+      </div>
+      <button type="button" class="icon-btn" data-close-dialog="inviteDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body" id="inviteFormBody">
+      <p class="dialog-note">Create an invite seat and share the claim code or link. They claim it and control their own Ready and scores.</p>
+      <label class="field" for="inviteName">
+        <span class="field-label">Player name</span>
+        <input id="inviteName" type="text" maxlength="24" placeholder="e.g. Alex" required>
+      </label>
+      <p class="form-error" id="inviteError" role="alert" hidden></p>
+    </div>
+    <div class="dialog-body" id="inviteResultBody" hidden>
+      <p class="dialog-note">Seat created for <strong id="inviteResultName"></strong>. Share either:</p>
+      <div class="invite-result">
+        <div class="invite-code-row">
+          <span class="field-label">Claim code</span>
+          <code id="inviteResultCode"></code>
+          <button type="button" class="btn btn-outline btn-sm" id="inviteCopyCode">Copy code</button>
+        </div>
+        <div class="invite-link-row">
+          <span class="field-label">Direct link</span>
+          <input type="text" id="inviteResultLink" readonly aria-label="Invite link">
+          <button type="button" class="btn btn-outline btn-sm" id="inviteCopyLink">Copy link</button>
+        </div>
+      </div>
+      <p class="dialog-note dialog-note--small">They can claim it on the home page or by opening the link.</p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" id="inviteCancelBtn" data-close-dialog="inviteDialog">Close</button>
+      <button type="submit" class="btn btn-primary" id="inviteCreateBtn">Create invite</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+  <form class="dialog-card" id="confirmForm">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow-small">Confirm</p>
+        <h2 id="confirmTitle">Are you sure?</h2>
+      </div>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-note" id="confirmBody"></p>
+      <label class="field" id="confirmReasonWrap" for="confirmReason" hidden>
+        <span class="field-label">Reason <em>optional</em></span>
+        <textarea id="confirmReason" rows="2" maxlength="200" placeholder="Why is this match being voided?"></textarea>
+      </label>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" id="confirmCancelBtn">Cancel</button>
+      <button type="submit" class="btn btn-danger" id="confirmOkBtn">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog dialog--wide" id="matchDialog" aria-labelledby="matchDialogTitle">
+  <div class="dialog-card">
+    <div id="matchDialogBody"></div>
+  </div>
+</dialog>
+
+<dialog class="dialog dialog--wide" id="sessionHistoryDialog" aria-labelledby="sessionHistoryTitle">
+  <div class="dialog-card">
+    <div id="sessionHistoryBody"></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
