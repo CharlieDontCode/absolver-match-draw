@@ -7,8 +7,10 @@
 //   DISCORD_CLIENT_SECRET (never commit / never expose to the browser)
 // Optional:
 //   DISCORD_CLIENT_ID (defaults to the Match Draw Activity application ID)
-// Auto-injected by Supabase Edge Functions (or add manually):
-//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Auto-injected by Supabase Edge Functions (no manual secret needed):
+//   SUPABASE_URL, SUPABASE_SECRET_KEYS (JSON dictionary of secret API keys)
+//   or legacy SUPABASE_SERVICE_ROLE_KEY. Optional custom fallback:
+//   MATCH_DRAW_SERVICE_KEY (if the built-in keys are unavailable).
 //
 // Deploy with JWT verification disabled (browsers call this before they have a
 // Supabase session): `supabase functions deploy discord-activity-token --no-verify-jwt`.
@@ -33,6 +35,31 @@ function json(body: Record<string, unknown>, status = 200): Response {
       'Cache-Control': 'no-store',
     },
   });
+}
+
+function resolveServerKey(): string | undefined {
+  // Supabase reserves the SUPABASE_ prefix for built-in secrets. New projects
+  // receive SUPABASE_SECRET_KEYS as a JSON dictionary of secret API keys;
+  // legacy projects may still expose SUPABASE_SERVICE_ROLE_KEY or
+  // SUPABASE_SECRET_KEY. A custom MATCH_DRAW_SERVICE_KEY is also supported.
+  const direct = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ||
+    Deno.env.get('SUPABASE_SECRET_KEY') ||
+    Deno.env.get('MATCH_DRAW_SERVICE_KEY');
+  if (direct) return direct;
+  const raw = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (!raw) return undefined;
+  if (raw.trim().startsWith('sb_secret_')) return raw.trim();
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      if (typeof parsed.default === 'string' && parsed.default) return parsed.default;
+      const values = Object.values(parsed).filter((v): v is string => typeof v === 'string' && v.length > 0);
+      if (values.length) return values[0];
+    }
+  } catch {
+    // Fall through to the missing-key error below.
+  }
+  return undefined;
 }
 
 function cleanDisplayName(discordUser: Record<string, unknown>): string {
@@ -79,7 +106,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SUPABASE_SECRET_KEY');
+  const serviceKey = resolveServerKey();
   if (!supabaseUrl || !serviceKey) {
     return json({ error: 'Supabase server credentials are not configured for this function.' }, 500);
   }
