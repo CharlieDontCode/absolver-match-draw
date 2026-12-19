@@ -25,6 +25,8 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 - **Host result confirmation / override:** the host can click **Set result** (active match), **Confirm result** (score mismatch), or **Edit** (confirmed match in history) to enter or alter the final score. This resolves disputes, finalizes a match early, or corrects a confirmed score; standings recalculate immediately and the result is marked as confirmed by the host.
 - **Voluntary breakroom:** any player can press **Take a break** to move themselves to the Breakroom and **I’m back** to return. The host can also move players to the Breakroom or bring them back.
 - **History & standings:** current session standings, session history in the lobby, and past-session history from the home screen with match detail dialogs. Hosts can download a session CSV.
+- **Lobby chat:** every seated player can message the lobby (up to 400 characters). Messages are stored per session and pushed live. Any message from the current host is visually highlighted with a gold-accented card and a **HOST** badge.
+- **Announcements:** a dedicated live feed announces every match made in the session (“PingHost vs BrowserHost — New match”), newest first, visible to the whole lobby.
 - **Live presence:** online count using Realtime Presence; lobby state updates over Postgres Changes, with a polling fallback.
 - **Breakroom:** players on a break stay in the room and show in the Breakroom list but cannot be matched.
 
@@ -55,6 +57,7 @@ vendor/supabase.js                 Supabase JS client (vendored)
 assets/fonts/                      local web fonts
 supabase/migrations/0001_init.sql  tables, RLS, RPCs, realtime publication
 supabase/migrations/0002_names_and_host_results.sql  numbered names, host result override, soft contact close
+supabase/migrations/0003_lobby_chat.sql              chat table, RLS, send function, realtime publication
 .nojekyll                          serve files as-is on GitHub Pages
 ```
 
@@ -62,7 +65,7 @@ supabase/migrations/0002_names_and_host_results.sql  numbered names, host result
 
 1. Create a Supabase project.
 2. Open **SQL Editor → New query**, paste [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql), and run it.
-3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql) the same way. (Both are already applied to this project; run them in order for a fresh project.)
+3. Run [`supabase/migrations/0002_names_and_host_results.sql`](supabase/migrations/0002_names_and_host_results.sql) and [`supabase/migrations/0003_lobby_chat.sql`](supabase/migrations/0003_lobby_chat.sql) the same way. (All three are already applied to this project; run them in order for a fresh project.)
 4. Enable **Authentication → Providers → Anonymous sign-ins**.
 5. Put the project URL and **publishable key** into `config.js`.
 
@@ -86,6 +89,8 @@ If you deploy your own copy with a different Supabase project, do those steps; n
   - Friend codes live in the private `profiles` table and are revealed only through `api_get_match_contact(match_id)`, which requires being one of the two players in an active/disputed match. The lookup returns nothing once the match closes. Friend codes are never broadcast or shown in history.
 - Pairing uses row locks on the session row, so simultaneous Ready presses or draw clicks cannot double-pair players.
 - Seat names are made unique per session inside the same transaction: the first `Alex` stays `Alex`, the next becomes `Alex (1)`, then `Alex (2)`, trimming the base name when needed to stay within 24 characters.
+- Chat messages can only be written through `api_send_message`, which requires the caller to be a seated player in a live session. Messages are 1–400 single-line characters; `session_messages` is readable only by session members. Host highlighting is derived from the current `sessions.host_id`, so a transferred host is highlighted automatically.
+- Announcements are derived from the session's `matches` rows (each newly created match), so they stay consistent across reloads and require no extra table.
 - Removed players remain blocked by `user_id`; they need a new invite to return. The host can add an invite by name and share its claim code or link.
 - Anonymous identities are stored in browser localStorage. Clearing site data starts a fresh identity; Phase 2 adds Steam sign-in for cross-device identity.
 
@@ -98,6 +103,7 @@ If you deploy your own copy with a different Supabase project, do those steps; n
 | `session_players` | Seats in a lobby: state (`pool`, `ready`, `break`, `matched`, `invited`, `left`, `removed`), invite code, ready timestamp. |
 | `matches` | Match records: players, status (`active`, `disputed`, `completed`, `voided`), final score, winner, void fields, and `confirmed_by` / `confirmed_at` when a host sets or alters the result. |
 | `match_submissions` | Each player's private score entry while a match is active. |
+| `session_messages` | Lobby chat messages scoped to a session (sender snapshot, 400-char body, timestamp). |
 
 Session standings are computed from confirmed matches only; voided matches stay visible in history but never count.
 

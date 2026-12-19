@@ -129,6 +129,27 @@
             </section>
           </aside>
         </div>
+
+        <div class="social-grid">
+          <section class="card lobby-card chat-card" aria-label="Lobby chat">
+            <div class="card-head">
+              <h2>Lobby chat</h2>
+              <span class="card-sub" id="chatCount"></span>
+            </div>
+            <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chat messages"></div>
+            <form class="chat-form" id="chatForm" autocomplete="off">
+              <input id="chatInput" type="text" maxlength="400" placeholder="Message the lobby…" aria-label="Chat message" autocomplete="off">
+              <button type="submit" class="btn btn-ink btn-sm" id="chatSendBtn">Send</button>
+            </form>
+          </section>
+          <section class="card lobby-card announcements-card" aria-label="Announcements">
+            <div class="card-head">
+              <h2>Announcements</h2>
+              <span class="card-sub" id="annCount"></span>
+            </div>
+            <div class="announce-list" id="announceList" role="log" aria-live="polite" aria-label="Lobby announcements"></div>
+          </section>
+        </div>
       </div>
     </div>
   </section>

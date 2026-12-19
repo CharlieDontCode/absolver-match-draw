@@ -50,6 +50,8 @@
     contact: null,
     ping: null,
     pingResult: null,
+    chatMessages: [],
+    chatForceScroll: false,
     online: new Set(),
     channel: null,
     pollTimer: null,
@@ -581,6 +583,8 @@
     state.mySeat = null;
     state.myMatch = null;
     state.contact = null;
+    state.chatMessages = [];
+    state.chatForceScroll = false;
     state.selected = new Set();
     state.sideTab = 'standings';
     state.scoreDraft = null;
@@ -611,6 +615,8 @@
     state.mySeat = null;
     state.myMatch = null;
     state.contact = null;
+    state.chatMessages = [];
+    state.chatForceScroll = false;
     state.selected = new Set();
     state.sideTab = 'standings';
     state.scoreDraft = null;
@@ -650,12 +656,14 @@
       var first = await Promise.all([
         state.client.from('sessions').select('*').eq('id', sid).maybeSingle(),
         state.client.from('session_players').select('*').eq('session_id', sid).order('joined_at', { ascending: true }),
-        state.client.from('matches').select('*').eq('session_id', sid).order('created_at', { ascending: false })
+        state.client.from('matches').select('*').eq('session_id', sid).order('created_at', { ascending: false }),
+        state.client.from('session_messages').select('*').eq('session_id', sid).order('created_at', { ascending: false }).limit(200)
       ]);
-      var sres = first[0], pres = first[1], mres = first[2];
+      var sres = first[0], pres = first[1], mres = first[2], cres = first[3];
       if (sres.error) throw normalizeError(sres.error);
       if (pres.error) throw normalizeError(pres.error);
       if (mres.error) throw normalizeError(mres.error);
+      if (cres.error) throw normalizeError(cres.error);
       if (state.lobbyId !== sid) {
         result = false;
       } else if (!sres.data) {
@@ -668,6 +676,7 @@
         var sess = sres.data;
         var players = pres.data || [];
         var matches = mres.data || [];
+        var chatMessages = (cres.data || []).slice().reverse();
         var mySeat = players.find(function (p) {
           return p.user_id === state.user.id && p.state !== 'removed' && p.state !== 'left';
         });
@@ -703,6 +712,7 @@
             state.session = sess;
             state.players = players;
             state.matches = matches;
+            state.chatMessages = chatMessages;
             state.submissions = extras[0];
             state.mySeat = mySeat;
             state.myMatch = myMatch;
@@ -787,6 +797,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: 'id=eq.' + sid }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'session_players', filter: 'session_id=eq.' + sid }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'matches', filter: 'session_id=eq.' + sid }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'session_messages', filter: 'session_id=eq.' + sid }, scheduleRefresh)
       .on('broadcast', { event: 'rtc-signal' }, function (msg) {
         if (msg && msg.payload) handleRtcSignal(msg.payload);
       })
@@ -1170,6 +1181,8 @@
     $('#playersSummary').textContent = activeSeats().length + ' in lobby · ' + invitedSeats().length + ' invited';
     $('#peopleLists').innerHTML = renderPeople();
     renderSide();
+    renderChat();
+    renderAnnouncements();
     document.title = state.myMatch ? '● Match found · Match Draw' : 'Match Draw — Absolver community matchmaking';
     if (activeId) {
       var el = document.getElementById(activeId);
@@ -1177,6 +1190,93 @@
         try { el.focus({ preventScroll: true }); if (selStart != null) el.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
       }
     }
+  }
+
+  /* ---------------------------------------------------------------- chat + announcements */
+  function renderChat() {
+    var list = $('#chatList');
+    if (!list || !state.session) return;
+    var msgs = state.chatMessages || [];
+    var count = $('#chatCount');
+    if (count) count.textContent = msgs.length + (msgs.length === 1 ? ' message' : ' messages');
+    var hostId = state.session.host_id;
+    var lastKey = msgs.length ? msgs[msgs.length - 1].id : '';
+    var sig = state.session.id + '|' + lastKey + '|' + hostId + '|' + msgs.length;
+    if (list.dataset.sig === sig) return;
+    var nearBottom = state.chatForceScroll || !list.dataset.ready || (list.scrollHeight - list.scrollTop - list.clientHeight < 70);
+    if (!msgs.length) {
+      list.innerHTML = '<p class="chat-empty">No messages yet. Say hello.</p>';
+    } else {
+      list.innerHTML = msgs.map(function (m) {
+        var isHostMsg = m.user_id === hostId;
+        return '<div class="chat-msg' + (isHostMsg ? ' chat-msg--host' : '') + '">' +
+          '<div class="chat-msg-head">' +
+            '<span class="chat-msg-name">' + esc(m.display_name) + '</span>' +
+            (isHostMsg ? '<span class="badge badge-host">Host</span>' : '') +
+            '<span class="chat-msg-time" title="' + esc(fmtDate(m.created_at)) + '">' + esc(fmtTime(m.created_at)) + '</span>' +
+          '</div>' +
+          '<div class="chat-msg-body">' + esc(m.body) + '</div>' +
+        '</div>';
+      }).join('');
+    }
+    list.dataset.sig = sig;
+    list.dataset.ready = '1';
+    if (nearBottom) {
+      list.scrollTop = list.scrollHeight;
+      state.chatForceScroll = false;
+    }
+  }
+  function renderAnnouncements() {
+    var list = $('#announceList');
+    if (!list || !state.session) return;
+    var matches = (state.matches || []).slice().sort(function (a, b) {
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+    var count = $('#annCount');
+    if (count) count.textContent = matches.length + (matches.length === 1 ? ' match' : ' matches');
+    var sig = state.session.id + '|' + matches.map(function (m) {
+      return m.id + ':' + m.a_name + ':' + m.b_name + ':' + m.created_at;
+    }).join(',');
+    if (list.dataset.sig === sig) return;
+    if (!matches.length) {
+      list.innerHTML = '<p class="announce-empty">No matches announced yet.</p>';
+    } else {
+      list.innerHTML = matches.map(function (m, idx) {
+        return '<div class="ann-item' + (idx === 0 ? ' ann-item--latest' : '') + '">' +
+          '<span class="ann-icon" aria-hidden="true">VS</span>' +
+          '<div class="ann-main">' +
+            '<div class="ann-title">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
+            '<div class="ann-meta">' +
+              (idx === 0 ? '<span class="ann-new">New match</span><span>·</span>' : '<span>Match made</span><span>·</span>') +
+              '<span>' + esc(fmtDate(m.created_at)) + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+    list.dataset.sig = sig;
+  }
+  async function handleChatSubmit(ev) {
+    ev.preventDefault();
+    if (!state.lobbyId) return;
+    if (!state.channel || state.channel.state !== 'joined') {
+      toast('Chat is still connecting — try again in a moment.', 'error');
+      return;
+    }
+    var input = $('#chatInput');
+    var body = input.value.trim();
+    if (!body) { input.focus(); return; }
+    var btn = $('#chatSendBtn');
+    var data = await withBusyButton(btn, async function () {
+      try {
+        return await rpc('api_send_message', { p_session_id: state.lobbyId, p_body: body });
+      } catch (e) { toast(formatError(e), 'error'); return null; }
+    }, 'Sending…');
+    if (!data) return;
+    input.value = '';
+    state.chatForceScroll = true;
+    await refreshLobby({ silent: true });
+    input.focus();
   }
 
   /* ---------------------------------------------------------------- actions / forms */
@@ -2110,6 +2210,7 @@
     $('#bootRetry').addEventListener('click', function () { location.reload(); });
     $('#inviteForm').addEventListener('submit', handleInviteSubmit);
     $('#resultForm').addEventListener('submit', saveResultFromForm);
+    $('#chatForm').addEventListener('submit', handleChatSubmit);
     $('#inviteCopyCode').addEventListener('click', function () {
       copyText($('#inviteResultCode').textContent, 'Claim code copied.');
     });
