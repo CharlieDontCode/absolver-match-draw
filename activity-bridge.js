@@ -47,7 +47,7 @@
     // /sb is mapped to the Supabase project in the Discord Developer Portal.
     var res = await fetch('/sb/functions/v1/discord-activity-token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'apikey': cfg.SUPABASE_KEY || '' },
       body: JSON.stringify({ code: auth.code })
     });
     var data = null;
