@@ -1070,3 +1070,13 @@ body.is-activity-compact .station-copy{max-width:none}
 .avatar--skin img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
 .host-strip .player-title.title-style-founder{font-size:1.55em;padding:0 .08em 0 0}
 @media (prefers-reduced-motion:reduce){.title-style-founder{animation:none;background-position:35% 50%}}
+
+/* Founder title fit + readability */
+.player-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1;vertical-align:middle;margin-left:2px}
+.title-style-founder{font-size:1em;line-height:.9;padding:0 .05em 0 0;background:linear-gradient(100deg,#3a0d4f 0%,#6a1d78 26%,#b23b9e 52%,#f06fb1 78%,#ff9ecb 100%);background-size:220% 100%}
+.host-strip .player-title.title-style-founder{font-size:1.05em;padding:0 .05em 0 0}
+.admin-preview .player-title,.admin-result-name .player-title{font-size:.95em}
+.admin-edit-title h2 .player-title{font-size:.85em}
+.profile-strip-name-row,.match-title-row,.seat-main,.chat-msg-head,.hist-players,.floor-players,.admin-result-name,.admin-preview,.admin-edit-title{min-width:0}
+.admin-edit-title h2,.admin-preview,.admin-result-name{max-width:100%}
+.admin-preview .player-title,.admin-result-name .player-title,.profile-strip-name-row .player-title,.seat-main .player-title,.chat-msg-head .player-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}

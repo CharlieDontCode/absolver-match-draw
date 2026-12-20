@@ -4,6 +4,12 @@
   var cfg = window.MATCH_DRAW_CONFIG || {};
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  // Discord Activity navigation must keep frame_id / instance_id / launch_id query params.
+  (function preserveActivityQuery() {
+    var qs = location.search || '';
+    if (!qs) return;
+    document.querySelectorAll('a[href="./"]').forEach(function (a) { a.href = './' + qs; });
+  })();
 
   function esc(v) {
     return String(v == null ? '' : v)

@@ -535,9 +535,15 @@
       state.myCosmetics = null;
     }
   }
+  function activityParamSuffix() {
+    var qs = '';
+    try { qs = window.MATCH_DRAW_ACTIVITY_PARAMS || location.search || ''; } catch (e) { qs = ''; }
+    if (!qs) return '';
+    return qs.charAt(0) === '?' ? qs : '?' + qs;
+  }
   async function refreshAdminLink() {
     var link = document.getElementById('adminLink');
-    if (!state.client || !state.user) { if (link) link.hidden = true; return; }
+    if (!state.client || !state.user) { if (link) { link.href = 'admin.html' + activityParamSuffix(); link.hidden = true; } return; }
     try {
       var data = await rpc('api_admin_me', {});
       if (data && data.is_admin) {
@@ -555,7 +561,10 @@
       if (!isMissingFunction(e)) console.warn('Admin check failed', e);
       state.isAdmin = false;
     }
-    if (link) link.hidden = !state.isAdmin;
+    if (link) {
+      link.href = 'admin.html' + activityParamSuffix();
+      link.hidden = !state.isAdmin;
+    }
   }
   function openProfileDialog(opts) {
     opts = opts || {};
