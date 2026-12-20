@@ -7,7 +7,7 @@
 <meta name="description" content="Shared matchmaking rooms for the Absolver community. Ready up, get paired, swap friend codes and confirm scores together.">
 <meta name="theme-color" content="#171310">
 <link rel="icon" type="image/png" href="assets/favicon.png">
-<link rel="stylesheet" href="styles.css?v=20261220g">
+<link rel="stylesheet" href="styles.css?v=20261220h">
 </head>
 <body>
 
@@ -71,6 +71,37 @@
               <option value="10">10 wins</option>
             </select>
           </label>
+          <div class="tag-fields">
+            <label class="field">
+              <span class="field-label">Region</span>
+              <select id="createRegion" aria-label="Room region">
+                <option value="ALL" selected>All regions</option>
+                <option value="NA">NA — North America</option>
+                <option value="EU">EU — Europe</option>
+                <option value="ASIA">ASIA</option>
+                <option value="OCE">OCE — Oceania</option>
+                <option value="LATAM">LATAM — Latin America</option>
+                <option value="RU">RU — Russia</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Platform</span>
+              <select id="createPlatform" aria-label="Room platform">
+                <option value="PC">PC</option>
+                <option value="PS">PS</option>
+                <option value="XBOX">XBOX</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Game mod</span>
+              <select id="createMod" aria-label="Room game mod">
+                <option value="REDUX">REDUX</option>
+                <option value="PLUS">PLUS</option>
+                <option value="VANILLA" selected>VANILLA</option>
+              </select>
+            </label>
+          </div>
+          <p class="tag-note">Players need matching region, platform and game mod tags to ready up. An All regions room accepts every region.</p>
           <div class="field">
             <span class="field-label">Visibility</span>
             <div class="visibility-toggle" id="createVisibility" role="group" aria-label="Room visibility">
@@ -264,6 +295,39 @@
         <input id="profileFriend" type="text" maxlength="32" placeholder="e.g. 123456789" spellcheck="false">
         <small class="field-help">Shown only to your opponent while you are matched. In Steam: Friends → Add a Friend.</small>
       </label>
+      <div class="tag-fields tag-fields--profile">
+        <label class="field" for="profileRegion">
+          <span class="field-label">Region tag <em>required</em></span>
+          <select id="profileRegion" aria-label="Your region tag">
+            <option value="">Choose region…</option>
+            <option value="NA">NA — North America</option>
+            <option value="EU">EU — Europe</option>
+            <option value="ASIA">ASIA</option>
+            <option value="OCE">OCE — Oceania</option>
+            <option value="LATAM">LATAM — Latin America</option>
+            <option value="RU">RU — Russia</option>
+          </select>
+        </label>
+        <label class="field" for="profilePlatform">
+          <span class="field-label">Platform tag <em>required</em></span>
+          <select id="profilePlatform" aria-label="Your platform tag">
+            <option value="">Choose platform…</option>
+            <option value="PC">PC</option>
+            <option value="PS">PS</option>
+            <option value="XBOX">XBOX</option>
+          </select>
+        </label>
+        <label class="field" for="profileMod">
+          <span class="field-label">Game mod tag <em>required</em></span>
+          <select id="profileMod" aria-label="Your game mod tag">
+            <option value="">Choose game mod…</option>
+            <option value="REDUX">REDUX</option>
+            <option value="PLUS">PLUS</option>
+            <option value="VANILLA">VANILLA</option>
+          </select>
+        </label>
+      </div>
+      <p class="tag-note">These tags show next to your name. You must claim a region, platform and game mod, and match the room's region (unless All regions or cross-region is enabled), platform and game mod to ready up.</p>
       <div class="field">
         <span class="field-label">Profile picture</span>
         <div class="mask-picker">
@@ -417,10 +481,10 @@
   </span>
 </div>
 
-<script src="config.js?v=20261220g"></script>
-<script src="activity-bridge.js?v=20261220g"></script>
-<script src="masks.js?v=20261220g"></script>
-<script src="vendor/supabase.js?v=20261220g"></script>
-<script src="app.js?v=20261220g"></script>
+<script src="config.js?v=20261220h"></script>
+<script src="activity-bridge.js?v=20261220h"></script>
+<script src="masks.js?v=20261220h"></script>
+<script src="vendor/supabase.js?v=20261220h"></script>
+<script src="app.js?v=20261220h"></script>
 </body>
 </html>

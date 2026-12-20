@@ -14,6 +14,54 @@
   MASKS.forEach(function (m) { if (m && m.id) MASK_BY_ID[m.id] = m; });
   var EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
   var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+  var REGION_MAP = { ALL: 'All regions', NA: 'North America', EU: 'Europe', ASIA: 'Asia', OCE: 'Oceania', LATAM: 'Latin America', RU: 'Russia' };
+  var PLATFORM_TAGS = ['PC', 'PS', 'XBOX'];
+  var GAME_MOD_TAGS = ['REDUX', 'PLUS', 'VANILLA'];
+
+  function tagCapsule(kind, value, title) {
+    if (!value) return '';
+    var v = String(value).toUpperCase();
+    var slug = v.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    var label = kind === 'region' && v === 'ALL' ? 'ALL REGIONS' : v;
+    var tip = title || (kind === 'region' ? (REGION_MAP[v] || v) : v);
+    return '<span class="tag tag-' + kind + ' tag-' + kind + '--' + slug + '" title="' + esc(tip) + '">' + esc(label) + '</span>';
+  }
+  function renderPlayerTags(p) {
+    if (!p) return '';
+    var html = tagCapsule('region', p.region) + tagCapsule('platform', p.platform) + tagCapsule('mod', p.game_mod);
+    return html ? '<span class="tag-list">' + html + '</span>' : '';
+  }
+  function renderRoomTags(room) {
+    if (!room) return '';
+    var region = room.region || 'ALL';
+    var html = tagCapsule('region', region) + tagCapsule('platform', room.platform || 'PC') + tagCapsule('mod', room.game_mod || 'VANILLA');
+    if (region !== 'ALL' && room.allow_cross_region) html += '<span class="tag tag-flag tag-flag--cross" title="Host allows players from other regions to ready up">Cross-region on</span>';
+    return '<span class="tag-list">' + html + '</span>';
+  }
+  function tagMismatchReason() {
+    var p = state.profile, s = state.session;
+    if (!p || !p.region || !p.platform || !p.game_mod) return 'Set your region, platform and game mod tags in your player card before you can ready up.';
+    if (!s) return null;
+    var roomRegion = s.region || 'ALL';
+    if (roomRegion !== 'ALL' && p.region !== roomRegion && !s.allow_cross_region) return 'Your region (' + p.region + ') does not match this ' + roomRegion + ' room. The host can enable cross-region play.';
+    var roomPlatform = s.platform || 'PC';
+    if (p.platform !== roomPlatform) return 'This room is ' + roomPlatform + ' only. ' + p.platform + ' players can wait in the breakroom but cannot ready up.';
+    var roomMod = s.game_mod || 'VANILLA';
+    if (p.game_mod !== roomMod) return 'This room is playing ' + roomMod + '. Your game mod tag is ' + p.game_mod + ' — change it to ' + roomMod + ' to ready up.';
+    return null;
+  }
+  function syncCreateTagSelectors() {
+    var r = $('#createRegion');
+    if (r) r.value = state.createRegion || 'ALL';
+    var pl = $('#createPlatform');
+    if (pl) {
+      var wanted = state.createPlatform || (state.profile && state.profile.platform) || 'PC';
+      if (PLATFORM_TAGS.indexOf(wanted) < 0) wanted = 'PC';
+      pl.value = wanted;
+    }
+    var m = $('#createMod');
+    if (m) m.value = state.createMod || 'VANILLA';
+  }
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -64,6 +112,9 @@
     presenceSig: null,
     presenceWarned: false,
     createPublic: true,
+    createRegion: 'ALL',
+    createPlatform: '',
+    createMod: 'VANILLA',
     publicRooms: [],
     publicRoomsLoading: false,
     route: 'boot',
@@ -398,15 +449,24 @@
     return res.data;
   }
   async function loadProfile() {
-    var res = await state.client.from('profiles').select('id,display_name,friend_code,avatar').eq('id', state.user.id).maybeSingle();
+    var res = await state.client.from('profiles').select('id,display_name,friend_code,avatar,region,platform,game_mod').eq('id', state.user.id).maybeSingle();
+    if (res.error && isMissingColumn(res.error)) {
+      res = await state.client.from('profiles').select('id,display_name,friend_code,avatar').eq('id', state.user.id).maybeSingle();
+    }
     if (res.error && isMissingColumn(res.error)) {
       res = await state.client.from('profiles').select('id,display_name,friend_code').eq('id', state.user.id).maybeSingle();
     }
     if (res.error) throw normalizeError(res.error);
     state.profile = res.data || null;
-    if (state.profile && typeof state.profile.avatar === 'undefined') state.profile.avatar = null;
+    if (state.profile) {
+      if (typeof state.profile.avatar === 'undefined') state.profile.avatar = null;
+      if (typeof state.profile.region === 'undefined') state.profile.region = null;
+      if (typeof state.profile.platform === 'undefined') state.profile.platform = null;
+      if (typeof state.profile.game_mod === 'undefined') state.profile.game_mod = null;
+    }
     if (state.profile) store.set(PROFILE_KEY, JSON.stringify(state.profile)); else store.remove(PROFILE_KEY);
     updateProfileChrome();
+    syncCreateTagSelectors();
   }
   function updateProfileChrome() {
     var p = state.profile;
@@ -425,10 +485,13 @@
     $('#profileKicker').textContent = required ? 'First step' : 'Player profile';
     $('#profileTitle').textContent = required ? 'Pick your player name' : 'Your player card';
     $('#profileIntro').textContent = required
-      ? 'Choose the name other players will see. You can pick a mask and add a Steam friend code now or later.'
-      : 'Your name is used in new rooms. Pick an Absolver mask, and add a friend code your opponent can copy in a match.';
+      ? 'Choose your name, region, platform and game mod. Tags decide who can ready up together. You can pick a mask and add a Steam friend code now or later.'
+      : 'Your name, region, platform and game mod are used in rooms. Pick an Absolver mask, and add a friend code your opponent can copy in a match.';
     $('#profileName').value = p ? p.display_name : (!required && !state.activityUser ? '' : (state.isActivity && state.activityUser ? activityDisplayName(state.activityUser) : ''));
     $('#profileFriend').value = p && p.friend_code ? p.friend_code : '';
+    $('#profileRegion').value = p && p.region ? p.region : '';
+    $('#profilePlatform').value = p && p.platform ? p.platform : '';
+    $('#profileMod').value = p && p.game_mod ? p.game_mod : '';
     state.profileMaskDraft = p && maskById(p.avatar) ? p.avatar : '';
     buildMaskGrid();
     var search = $('#maskSearch');
@@ -502,7 +565,13 @@
   async function saveProfileFromForm() {
     var name = $('#profileName').value.trim();
     var code = $('#profileFriend').value.trim();
+    var region = $('#profileRegion') ? $('#profileRegion').value : '';
+    var platform = $('#profilePlatform') ? $('#profilePlatform').value : '';
+    var gameMod = $('#profileMod') ? $('#profileMod').value : '';
     if (!name) { showProfileError('Enter a display name.'); return; }
+    if (!region) { showProfileError('Choose your region tag.'); return; }
+    if (!platform) { showProfileError('Choose your platform tag.'); return; }
+    if (!gameMod) { showProfileError('Choose your game mod tag.'); return; }
     showProfileError('');
     var btn = $('#profileSaveBtn');
     if (btn.disabled) return;
@@ -511,21 +580,45 @@
     btn.textContent = 'Saving…';
     try {
       var draftAvatar = maskById(state.profileMaskDraft) ? state.profileMaskDraft : null;
-      var data, missingV2 = false;
+      var data, missingV2 = false, tagsMissing = false;
       try {
-        data = await rpc('api_save_profile_v2', { p_display_name: name, p_friend_code: code || null, p_avatar: draftAvatar });
+        data = await rpc('api_save_profile_v2', {
+          p_display_name: name,
+          p_friend_code: code || null,
+          p_avatar: draftAvatar,
+          p_region: region,
+          p_platform: platform,
+          p_game_mod: gameMod
+        });
       } catch (e) {
         if (!isMissingFunction(e)) throw e;
-        missingV2 = true;
-        data = await rpc('api_save_profile', { p_display_name: name, p_friend_code: code || null });
-        data = Object.assign({}, data, { avatar: draftAvatar });
+        try {
+          data = await rpc('api_save_profile_v2', {
+            p_display_name: name,
+            p_friend_code: code || null,
+            p_avatar: draftAvatar
+          });
+          tagsMissing = true;
+        } catch (e2) {
+          if (!isMissingFunction(e2)) throw e2;
+          missingV2 = true;
+          data = await rpc('api_save_profile', { p_display_name: name, p_friend_code: code || null });
+        }
+        data = Object.assign({}, data, {
+          avatar: draftAvatar,
+          region: region,
+          platform: platform,
+          game_mod: gameMod
+        });
       }
       state.profile = data;
       store.set(PROFILE_KEY, JSON.stringify(data));
       state.profileRequired = false;
       updateProfileChrome();
+      syncCreateTagSelectors();
       closeDialog('profileDialog');
-      if (missingV2 && draftAvatar) toast('Profile saved. Run migration 0006 to store mask icons in your profile.');
+      if (tagsMissing) toast('Profile saved. Run migration 0011 to store tags and enforce room eligibility.');
+      else if (missingV2 && draftAvatar) toast('Profile saved. Run migration 0006 to store mask icons in your profile.');
       else toast('Profile saved.', 'good');
       if (state.pendingAction) {
         var ok = await consumePendingAction();
@@ -868,7 +961,7 @@
       strip.hidden = false;
       strip.innerHTML = '<div class="profile-strip-inner">' +
         avatarHtml(state.profile.display_name, 'avatar--lg', state.profile.avatar) +
-        '<div class="profile-strip-main"><strong>' + esc(state.profile.display_name) + '</strong>' +
+        '<div class="profile-strip-main"><div class="profile-strip-name-row"><strong>' + esc(state.profile.display_name) + '</strong>' + renderPlayerTags(state.profile) + '</div>' +
         '<span class="profile-strip-meta">' + esc(friend) + ' · All-time ' + rec.wins + '–' + rec.losses +
         (rec.played ? ' (' + formatPct(rec.wins, rec.played) + ')' : '') + '</span></div>' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="open-profile">Edit profile</button></div>';
@@ -878,6 +971,7 @@
     renderRecent();
     renderPublicRooms();
     updateCreateVisibility();
+    syncCreateTagSelectors();
   }
   function updateCreateVisibility() {
     $$('#createVisibility .vis-option').forEach(function (btn) {
@@ -885,6 +979,7 @@
       btn.classList.toggle('is-selected', on);
       btn.setAttribute('aria-pressed', String(on));
     });
+    syncCreateTagSelectors();
   }
   function renderPublicRooms() {
     var count = $('#publicRoomsCount'), empty = $('#publicRoomsEmpty'), list = $('#publicRoomsList');
@@ -907,7 +1002,7 @@
       ];
       return '<div class="public-room-row">' +
         '<div class="public-room-main">' +
-          '<div class="public-room-name">' + esc(r.name) + ' <span class="code-tag">' + esc(r.code) + '</span></div>' +
+          '<div class="public-room-name">' + esc(r.name) + ' <span class="code-tag">' + esc(r.code) + '</span>' + renderRoomTags(r) + '</div>' +
           '<div class="public-room-meta">' + meta.map(function (part) { return '<span>' + part + '</span>'; }).join('<span class="dot">·</span>') + '</div>' +
         '</div>' +
         '<div class="public-room-actions">' +
@@ -1474,6 +1569,11 @@
     var readyCount = state.players.filter(function (p) { return p.state === 'ready'; }).length;
     var selCount = state.selected.size;
     var isPublic = !!state.session.is_public;
+    var roomRegion = state.session.region || 'ALL';
+    var allowCross = !!state.session.allow_cross_region;
+    var crossButton = roomRegion === 'ALL' ? '' : '<div class="mode-switch"><span class="host-label">Cross-region</span>' +
+      '<button type="button" class="vis-host-btn' + (allowCross ? ' is-public' : '') + '" data-action="toggle-cross-region" aria-pressed="' + allowCross + '" title="' + (allowCross ? 'Cross-region play is on. Players from other regions can ready up in this room. Click to turn off.' : 'Cross-region play is off. Only ' + esc(roomRegion) + ' players can ready up. Click to allow other regions.') + '">' +
+      '<span>' + (allowCross ? 'On' : 'Off') + '</span></button></div>';
     var visButton = '<div class="mode-switch"><span class="host-label">Visibility</span>' +
       '<button type="button" class="vis-host-btn' + (isPublic ? ' is-public' : '') + '" data-action="toggle-visibility" aria-pressed="' + isPublic + '" title="' + (isPublic ? 'Public — visible on the home page. Click to make private.' : 'Private — only people with the code or invite can join. Click to make public.') + '">' +
       (isPublic ? EYE_SVG : EYE_OFF_SVG) + '<span>' + (isPublic ? 'Public' : 'Private') + '</span></button></div>';
@@ -1503,18 +1603,19 @@
       '</div>';
     }
     return '<section class="host-strip" aria-label="Host controls">' +
-      '<div class="host-strip-head"><div><p class="host-kicker">Host controls</p><h2>' + (mode === 'manual' ? 'Manual pairing' : 'Automatic queue') + '</h2></div><span class="host-pill">Host</span></div>' +
+      '<div class="host-strip-head"><div><p class="host-kicker">Host controls</p><h2>' + (mode === 'manual' ? 'Manual pairing' : 'Automatic queue') + '</h2></div><div class="host-head-tags">' + renderRoomTags(state.session) + '<span class="host-pill">Host</span></div></div>' +
       '<div class="host-row">' +
         '<div class="mode-switch"><span class="host-label">Matching</span><div class="seg-dark" role="group" aria-label="Matchmaking mode">' +
           '<button type="button" class="seg-btn' + (mode === 'manual' ? ' is-active' : '') + '" data-action="set-mode" data-mode="manual" aria-pressed="' + (mode === 'manual') + '">Manual</button>' +
           '<button type="button" class="seg-btn' + (mode === 'auto' ? ' is-active' : '') + '" data-action="set-mode" data-mode="auto" aria-pressed="' + (mode === 'auto') + '">Automatic</button>' +
         '</div></div>' +
         visButton +
+        crossButton +
         '<p class="host-mode-help">' + (mode === 'manual' ? 'Select two Ready players, then pair them.' : 'Ready players join the queue, then pair when the timer ends.') + '</p>' +
         '<div class="host-actions">' +
           '<button type="button" class="btn btn-olight btn-sm" data-action="open-invite">+ Add player</button>' +
           modeButtons +
-          '<button type="button" class="btn btn-ghost-dark btn-sm" data-action="end-session">End room</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-action="end-session">End room</button>' +
         '</div>' +
       '</div>' + optionsRow + '</section>';
   }
@@ -1544,14 +1645,19 @@
       title = 'Not ready yet';
       copy = mode === 'auto' ? 'Press Ready to join the queue. Ready players are paired when the countdown ends.' : 'Press Ready when you want the host to pair you.';
     }
+    var mismatch = tagMismatchReason();
+    var notice = mismatch
+      ? '<div class="tag-notice"><span>' + esc(mismatch) + '</span>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="open-profile">Change tags</button></div>'
+      : '';
     var actions = '';
     if (s === 'break') {
-      actions = '<button type="button" class="btn btn-outline" data-action="set-break" data-break="0">I’m back</button>';
+      actions = '<button type="button" class="btn btn-outline" data-action="set-break" data-break="0"' + (mismatch ? ' disabled' : '') + '>I’m back</button>';
     } else {
       actions =
         (s === 'ready'
           ? '<button type="button" class="btn btn-outline" data-action="set-ready" data-ready="0">Cancel ready</button>'
-          : '<button type="button" class="btn btn-ready" data-action="set-ready" data-ready="1">Ready up</button>') +
+          : '<button type="button" class="btn btn-ready" data-action="set-ready" data-ready="1"' + (mismatch ? ' disabled' : '') + '>Ready up</button>') +
         '<button type="button" class="btn btn-ghost" data-action="set-break" data-break="1">Take a break</button>';
     }
     return '<section class="card lobby-card station-card station-card--' + esc(s) + '">' +
@@ -1560,9 +1666,11 @@
           '<div class="station-head"><div><p class="eyebrow-small">Your status</p><h2>' + title + '</h2></div>' +
           '<span class="status-chip st-' + esc(s) + '">' + esc(seatStatusLabel(s)) + '</span></div>' +
           '<p class="station-copy">' + copy + '</p>' +
+          '<div class="station-room-line"><span class="field-label">Room tags</span>' + renderRoomTags(state.session) + '</div>' +
+          notice +
           '<div class="station-actions">' + actions + '</div>' +
           '<div class="station-foot">' + friendInlineHtml() +
-            (isHost() ? '' : '<button type="button" class="btn-textlike" data-action="leave-session">Leave room</button>') +
+            (isHost() ? '' : '<button type="button" class="btn btn-danger btn-sm" data-action="leave-session">Leave room</button>') +
           '</div>' +
         '</div>' +
         stationClockHtml() +
@@ -1648,7 +1756,7 @@
         (isHost()
           ? '<button type="button" class="btn btn-outline btn-sm" data-action="host-result" data-match-id="' + esc(m.id) + '">' + (disputed ? 'Confirm result' : 'Set result') + '</button>' +
             '<button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button>'
-          : '<button type="button" class="btn btn-danger-soft btn-sm" data-action="leave-session">Forfeit &amp; leave</button>') +
+          : '<button type="button" class="btn btn-danger btn-sm" data-action="leave-session">Forfeit &amp; leave</button>') +
       '</div>' +
       '</section>';
   }
@@ -1705,7 +1813,7 @@
     }
     var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm', avatarFor(p.user_id));
     return '<div class="seat-row">' + av +
-      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + badges + eloChip(p.user_id) + '</div>' +
+      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + (kind === 'invited' ? '' : renderPlayerTags(p)) + badges + eloChip(p.user_id) + '</div>' +
       (actions.length ? '<div class="seat-actions">' + actions.join('') + '</div>' : '') +
       '</div>';
   }
@@ -2006,30 +2114,59 @@
     if (!isFinite(raceTo)) raceTo = 3;
     raceTo = Math.max(1, Math.min(10, raceTo));
     var isPublicRoom = !!state.createPublic;
+    var regionSel = $('#createRegion');
+    var platformSel = $('#createPlatform');
+    var modSel = $('#createMod');
+    var region = regionSel ? regionSel.value : 'ALL';
+    var platform = platformSel ? platformSel.value : '';
+    var gameMod = modSel ? modSel.value : 'VANILLA';
+    if (!region) region = 'ALL';
+    if (!platform) platform = (state.profile && state.profile.platform) || 'PC';
+    if (!gameMod) gameMod = 'VANILLA';
     var btn = $('#createSubmit');
     await withBusyButton(btn, async function () {
       try {
-        var sess, fallback = false, visibilityFallback = false;
+        var sess, fallback = false, visibilityFallback = false, tagsFallback = false;
         try {
-          sess = await rpc('api_create_room', { p_name: name, p_mode: 'auto', p_race_to: raceTo, p_is_public: isPublicRoom });
+          sess = await rpc('api_create_room', {
+            p_name: name,
+            p_mode: 'auto',
+            p_race_to: raceTo,
+            p_is_public: isPublicRoom,
+            p_region: region,
+            p_platform: platform,
+            p_game_mod: gameMod
+          });
         } catch (e) {
           if (!isMissingFunction(e)) throw e;
+          tagsFallback = true;
           try {
-            sess = await rpc('api_create_room', { p_name: name, p_mode: 'auto', p_race_to: raceTo });
-            visibilityFallback = true;
+            sess = await rpc('api_create_room', { p_name: name, p_mode: 'auto', p_race_to: raceTo, p_is_public: isPublicRoom });
           } catch (e2) {
             if (!isMissingFunction(e2)) throw e2;
-            fallback = true;
-            visibilityFallback = true;
-            sess = await rpc('api_create_session', { p_name: name, p_mode: 'auto' });
+            try {
+              sess = await rpc('api_create_room', { p_name: name, p_mode: 'auto', p_race_to: raceTo });
+              visibilityFallback = true;
+            } catch (e3) {
+              if (!isMissingFunction(e3)) throw e3;
+              fallback = true;
+              visibilityFallback = true;
+              sess = await rpc('api_create_session', { p_name: name, p_mode: 'auto' });
+            }
           }
         }
         $('#createName').value = '';
         if (raceSel) raceSel.value = '3';
         state.createPublic = true;
+        state.createRegion = 'ALL';
+        state.createPlatform = '';
+        state.createMod = 'VANILLA';
         updateCreateVisibility();
+        syncCreateTagSelectors();
         await enterLobby(sess.id);
-        if (visibilityFallback && isPublicRoom) {
+        if (tagsFallback) {
+          toast('Room created, but region, platform and mod tags need migration 0011.');
+        } else if (visibilityFallback && isPublicRoom) {
           toast('Room created, but public rooms need migration 0009.');
         } else if (fallback && raceTo !== (sess.race_to || 3)) {
           toast('Room created at First to ' + (sess.race_to || 3) + '. Run migration 0006 to choose another target.');
@@ -2721,16 +2858,18 @@
       case 'set-ready': {
         var ready = target.dataset.ready === '1';
         await act(target, async function () {
-          await rpc('api_set_ready', { p_session_id: state.lobbyId, p_ready: ready });
+          var res = await rpc('api_set_ready', { p_session_id: state.lobbyId, p_ready: ready });
           await refreshLobby({ silent: true });
+          if (res && res.ok === false) toast(res.message || 'You cannot ready up with your current tags.', 'error');
         });
         return;
       }
       case 'set-break': {
         var onBreak = target.dataset.break === '1';
         await act(target, async function () {
-          await rpc('api_set_break', { p_session_id: state.lobbyId, p_break: onBreak });
+          var res = await rpc('api_set_break', { p_session_id: state.lobbyId, p_break: onBreak });
           await refreshLobby({ silent: true });
+          if (res && res.ok === false) toast(res.message || 'Change your tags to match this room before leaving the breakroom.', 'error');
         });
         return;
       }
@@ -2754,6 +2893,19 @@
           await refreshLobby({ silent: true });
           var modeAfterMatch = state.myMatch ? state.myMatch.id : null;
           if (modeAfterMatch === modeBeforeMatch) toast(mode === 'auto' ? 'Automatic queue on.' : 'Manual pairing on.');
+        });
+        return;
+      }
+      case 'toggle-cross-region': {
+        if (!isHost() || !state.session) return;
+        var nextCross = !state.session.allow_cross_region;
+        await act(target, async function () {
+          var res = await rpc('api_set_room_cross_region', { p_session_id: state.lobbyId, p_allow_cross_region: nextCross });
+          await refreshLobby({ silent: true });
+          var moved = res && res.moved_to_break ? Number(res.moved_to_break) : 0;
+          toast(nextCross
+            ? 'Cross-region play on.'
+            : 'Cross-region play off.' + (moved ? ' ' + moved + (moved === 1 ? ' player moved' : ' players moved') + ' to the breakroom.' : ''));
         });
         return;
       }
@@ -2998,6 +3150,15 @@
     });
     $('#profileDialog').addEventListener('cancel', function (ev) {
       if (state.profileRequired) ev.preventDefault();
+    });
+    ['createRegion', 'createPlatform', 'createMod'].forEach(function (id) {
+      var el = $('#' + id);
+      if (!el) return;
+      el.addEventListener('change', function () {
+        if (id === 'createRegion') state.createRegion = el.value;
+        else if (id === 'createPlatform') state.createPlatform = el.value;
+        else state.createMod = el.value;
+      });
     });
     $('#createForm').addEventListener('submit', handleCreate);
     $('#joinForm').addEventListener('submit', handleJoin);
