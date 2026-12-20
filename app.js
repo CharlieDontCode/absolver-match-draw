@@ -122,6 +122,9 @@
     lobbyId: null,
     avatars: {},
     avatarsUnavailable: false,
+    cosmeticsByUser: {},
+    myCosmetics: null,
+    isAdmin: false,
     session: null,
     players: [],
     matches: [],
@@ -291,20 +294,50 @@
   function maskById(id) {
     return id ? (MASK_BY_ID[id] || null) : null;
   }
+  function cosmeticsFor(userId) {
+    if (!userId) return null;
+    var id = String(userId);
+    if (state.cosmeticsByUser && state.cosmeticsByUser[id]) return state.cosmeticsByUser[id];
+    if (state.user && id === String(state.user.id) && state.myCosmetics) return state.myCosmetics;
+    return null;
+  }
+  function titleBadgeHtml(userId) {
+    var c = cosmeticsFor(userId);
+    var title = c && c.title ? String(c.title).trim() : '';
+    if (!title) return '';
+    var style = c.title_style || 'founder';
+    return ' <span class="player-title title-style-' + esc(style) + '">' + esc(title) + '</span>';
+  }
+  function avatarSkinUrl(userId) {
+    var c = cosmeticsFor(userId);
+    var url = c && c.avatar_skin_url ? String(c.avatar_skin_url).trim() : '';
+    if (!url) return '';
+    if (/^(https?:\/\/|\/|assets\/)/i.test(url)) return url;
+    return '';
+  }
   function avatarFor(userId) {
     if (!userId) return null;
     if (state.user && userId === state.user.id && state.profile) return state.profile.avatar || null;
     return (state.avatars && state.avatars[userId]) || null;
   }
-  function avatarHtml(name, cls, avatarId) {
+  function avatarHtml(name, cls, avatarId, userId) {
+    var skin = avatarSkinUrl(userId);
+    if (skin) return '<span class="avatar avatar--skin ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(skin) + '" alt="" loading="lazy"></span>';
     var m = maskById(avatarId);
     if (m) {
       return '<span class="avatar avatar--mask ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(m.file) + '" alt="" loading="lazy"></span>';
     }
     return '<span class="avatar ' + (cls || '') + '" style="' + avatarStyle(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>';
   }
-  function setAvatarEl(el, name, avatarId, cls) {
+  function setAvatarEl(el, name, avatarId, cls, userId) {
     if (!el) return;
+    var skin = avatarSkinUrl(userId);
+    if (skin) {
+      el.className = 'avatar' + (cls ? ' ' + cls : '') + ' avatar--skin';
+      el.innerHTML = '<img src="' + esc(skin) + '" alt="">';
+      el.removeAttribute('style');
+      return;
+    }
     var m = maskById(avatarId);
     el.className = 'avatar' + (cls ? ' ' + cls : '') + (m ? ' avatar--mask' : '');
     if (m) {
@@ -488,9 +521,41 @@
     var p = state.profile;
     var name = p ? p.display_name : 'Set name';
     var av = $('#profileAvatar'), txt = $('#profileBtnText'), btn = $('#profileBtn');
-    if (av) setAvatarEl(av, p ? p.display_name : '', p ? p.avatar : null);
+    if (av) setAvatarEl(av, p ? p.display_name : '', p ? p.avatar : null, null, state.user ? state.user.id : null);
     if (txt) txt.textContent = name;
     if (btn) btn.setAttribute('aria-label', p ? 'Open profile for ' + p.display_name : 'Set up your player name');
+  }
+  async function loadMyCosmetics() {
+    if (!state.client || !state.user) return;
+    try {
+      var data = await rpc('api_get_my_cosmetics', {});
+      state.myCosmetics = data && typeof data === 'object' ? data : null;
+    } catch (e) {
+      if (!isMissingFunction(e)) console.warn('Cosmetics load failed', e);
+      state.myCosmetics = null;
+    }
+  }
+  async function refreshAdminLink() {
+    var link = document.getElementById('adminLink');
+    if (!state.client || !state.user) { if (link) link.hidden = true; return; }
+    try {
+      var data = await rpc('api_admin_me', {});
+      if (data && data.is_admin) {
+        state.isAdmin = true;
+        state.myCosmetics = Object.assign({}, state.myCosmetics || {}, {
+          title: data.title || null,
+          title_style: data.title_style || 'founder',
+          avatar_skin_url: data.avatar_skin_url || null,
+          avatar_frame_url: data.avatar_frame_url || null
+        });
+      } else {
+        state.isAdmin = false;
+      }
+    } catch (e) {
+      if (!isMissingFunction(e)) console.warn('Admin check failed', e);
+      state.isAdmin = false;
+    }
+    if (link) link.hidden = !state.isAdmin;
   }
   function openProfileDialog(opts) {
     opts = opts || {};
@@ -917,6 +982,8 @@
         } catch (e) { /* ignore */ }
       }
       await loadProfile();
+      await loadMyCosmetics();
+      await refreshAdminLink();
       hideBoot();
       state.booted = true;
       state.route = 'home';
@@ -976,8 +1043,8 @@
       var friend = state.profile.friend_code ? 'Friend code saved' : 'No friend code yet';
       strip.hidden = false;
       strip.innerHTML = '<div class="profile-strip-inner">' +
-        avatarHtml(state.profile.display_name, 'avatar--lg', state.profile.avatar) +
-        '<div class="profile-strip-main"><div class="profile-strip-name-row"><strong>' + esc(state.profile.display_name) + '</strong>' + renderPlayerTags(state.profile) + '</div>' +
+        avatarHtml(state.profile.display_name, 'avatar--lg', state.profile.avatar, state.user.id) +
+        '<div class="profile-strip-main"><div class="profile-strip-name-row"><strong>' + esc(state.profile.display_name) + '</strong>' + titleBadgeHtml(state.user.id) + renderPlayerTags(state.profile) + '</div>' +
         '<span class="profile-strip-meta">' + esc(friend) + ' · All-time ' + rec.wins + '–' + rec.losses +
         (rec.played ? ' (' + formatPct(rec.wins, rec.played) + ')' : '') + '</span></div>' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="open-profile">Edit profile</button></div>';
@@ -1164,6 +1231,7 @@
     state.session = null;
     state.players = [];
     state.avatars = {};
+    state.cosmeticsByUser = {};
     state.matches = [];
     state.submissions = [];
     state.mySeat = null;
@@ -1202,6 +1270,7 @@
     state.session = null;
     state.players = [];
     state.avatars = {};
+    state.cosmeticsByUser = {};
     state.matches = [];
     state.submissions = [];
     state.mySeat = null;
@@ -1307,7 +1376,11 @@
               if (isMissingFunction(e)) state.avatarsUnavailable = true;
               return {};
             });
-          var extras = await Promise.all([subsPromise, contactPromise, ratingsPromise, avatarsPromise]);
+          var cosmeticsPromise = rpc('api_get_room_cosmetics', { p_session_id: sid }).catch(function (e) {
+            if (!isMissingFunction(e)) console.warn('Room cosmetics failed', e);
+            return {};
+          });
+          var extras = await Promise.all([subsPromise, contactPromise, ratingsPromise, avatarsPromise, cosmeticsPromise]);
           if (state.lobbyId !== sid) {
             result = false;
           } else {
@@ -1318,6 +1391,7 @@
             state.chatMessages = chatMessages;
             state.submissions = extras[0];
             state.avatars = extras[3] && typeof extras[3] === 'object' && !Array.isArray(extras[3]) ? extras[3] : {};
+            state.cosmeticsByUser = extras[4] && typeof extras[4] === 'object' && !Array.isArray(extras[4]) ? extras[4] : {};
             state.mySeat = mySeat;
             state.myMatch = myMatch;
             state.contact = extras[1];
@@ -1761,8 +1835,8 @@
     var raceTo = state.session.race_to || 3;
     return '<section class="card lobby-card match-focus' + (disputed ? ' is-disputed' : '') + '">' +
       '<div class="match-head"><div><p class="eyebrow-small">Your match</p>' +
-        '<div class="match-title-row">' + avatarHtml(oppName, '', avatarFor(opponentUserId(m))) +
-        '<h2>You <span class="vs-small">vs</span> ' + esc(oppName) + '</h2></div></div>' +
+        '<div class="match-title-row">' + avatarHtml(oppName, '', avatarFor(opponentUserId(m)), opponentUserId(m)) +
+        '<h2>You' + titleBadgeHtml(state.user.id) + ' <span class="vs-small">vs</span> ' + esc(oppName) + titleBadgeHtml(opponentUserId(m)) + '</h2></div></div>' +
         '<div class="match-badges"><span class="target-pill target-pill--light">First to ' + esc(String(raceTo)) + '</span>' +
         '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span></div></div>' +
       '<div class="match-body">' +
@@ -1782,10 +1856,10 @@
     if (!active.length) return '<p class="empty-line">No active matches right now.</p>';
     return '<div class="floor-list">' + active.map(function (m) {
       return '<div class="floor-row">' +
-        '<div class="floor-main"><div class="floor-players">' + esc(m.a_name) +
+        '<div class="floor-main"><div class="floor-players">' + esc(m.a_name) + titleBadgeHtml(m.a_user_id) +
           (m.a_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
           (eloChip(m.a_user_id) ? ' ' + eloChip(m.a_user_id) : '') +
-          ' <span class="vs-small">vs</span> ' + esc(m.b_name) +
+          ' <span class="vs-small">vs</span> ' + esc(m.b_name) + titleBadgeHtml(m.b_user_id) +
           (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
           (eloChip(m.b_user_id) ? ' ' + eloChip(m.b_user_id) : '') + '</div>' +
           '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span>' +
@@ -1829,9 +1903,9 @@
         }
       }
     }
-    var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm', avatarFor(p.user_id));
+    var av = kind === 'invited' ? '<span class="avatar avatar--sm avatar--dashed" aria-hidden="true">?</span>' : avatarHtml(p.display_name, 'avatar--sm', avatarFor(p.user_id), p.user_id);
     return '<div class="seat-row">' + av +
-      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + (kind === 'invited' ? '' : renderPlayerTags(p)) + badges + eloChip(p.user_id) + '</div>' +
+      '<div class="seat-main"><span class="seat-name">' + esc(p.display_name) + '</span>' + (kind === 'invited' ? '' : titleBadgeHtml(p.user_id)) + (kind === 'invited' ? '' : renderPlayerTags(p)) + badges + eloChip(p.user_id) + '</div>' +
       (actions.length ? '<div class="seat-actions">' + actions.join('') + '</div>' : '') +
       '</div>';
   }
@@ -1901,7 +1975,7 @@
       rows.map(function (r, i) {
         return '<tr' + (r.user_id === uid ? ' class="is-you"' : '') + '>' +
           '<td class="rank">' + (i + 1) + '</td>' +
-          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm', avatarFor(r.user_id)) + '<span>' + esc(r.name) + '</span></span></td>' +
+          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm', avatarFor(r.user_id), r.user_id) + '<span>' + esc(r.name) + '</span>' + titleBadgeHtml(r.user_id) + '</span></td>' +
           '<td class="num">' + r.wins + '</td><td class="num">' + r.losses + '</td><td class="num">' + formatPct(r.wins, r.played) + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
@@ -2000,10 +2074,10 @@
       list.innerHTML = msgs.map(function (m) {
         var isHostMsg = m.user_id === hostId;
         return '<div class="chat-msg' + (isHostMsg ? ' chat-msg--host' : '') + '">' +
-          avatarHtml(m.display_name, '', avatarFor(m.user_id)) +
+          avatarHtml(m.display_name, '', avatarFor(m.user_id), m.user_id) +
           '<div class="chat-msg-main">' +
             '<div class="chat-msg-head">' +
-              '<span class="chat-msg-name">' + esc(m.display_name) + '</span>' +
+              '<span class="chat-msg-name">' + esc(m.display_name) + '</span>' + titleBadgeHtml(m.user_id) +
               (isHostMsg ? '<span class="badge badge-host">Host</span>' : '') +
               '<span class="chat-msg-time" title="' + esc(fmtDate(m.created_at)) + '">' + esc(fmtTime(m.created_at)) + '</span>' +
             '</div>' +

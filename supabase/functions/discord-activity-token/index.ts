@@ -184,9 +184,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
       userId = existing.id;
 
+      const discordUsername = String(discordUser.username || '').trim().toLowerCase() || null;
+      const discordGlobalName = discordUser.global_name ? String(discordUser.global_name) : null;
       const insertRes = await admin
         .from(LINK_TABLE)
-        .insert({ discord_user_id: discordUserId, user_id: userId });
+        .insert({
+          discord_user_id: discordUserId,
+          user_id: userId,
+          discord_username: discordUsername,
+          discord_global_name: discordGlobalName,
+        });
       if (insertRes.error) {
         const retry = await admin
           .from(LINK_TABLE)
@@ -201,7 +208,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     const seen = await admin
       .from(LINK_TABLE)
-      .update({ last_seen_at: new Date().toISOString() })
+      .update({
+        last_seen_at: new Date().toISOString(),
+        discord_username: String(discordUser.username || '').trim().toLowerCase() || null,
+        discord_global_name: discordUser.global_name ? String(discordUser.global_name) : null,
+      })
       .eq('discord_user_id', discordUserId);
     if (seen.error) console.warn('Could not update last_seen_at', seen.error);
 
