@@ -14,7 +14,7 @@
   MASKS.forEach(function (m) { if (m && m.id) MASK_BY_ID[m.id] = m; });
   var EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
   var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
-  var REGION_MAP = { ALL: 'All regions', NA: 'North America', EU: 'Europe', ASIA: 'Asia', OCE: 'Oceania', LATAM: 'Latin America', RU: 'Russia' };
+  var REGION_MAP = { ALL: 'All regions', NA: 'North America', EU: 'Europe', ASIA: 'Asia', OCE: 'Oceania', LATAM: 'Latin America', RU: 'Russia', CN: 'China' };
   var PLATFORM_TAGS = ['PC', 'PS', 'XBOX'];
   var GAME_MOD_TAGS = ['REDUX', 'PLUS', 'VANILLA'];
 
@@ -330,6 +330,22 @@
     try {
       return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
     } catch (e) { return d.toLocaleTimeString(); }
+  }
+  function formatElapsed(iso) {
+    if (!iso) return '0:00';
+    var start = new Date(iso).getTime();
+    if (!isFinite(start)) return '0:00';
+    var secs = Math.max(0, Math.floor((Date.now() - start) / 1000));
+    var h = Math.floor(secs / 3600);
+    var m = Math.floor((secs % 3600) / 60);
+    var sec = secs % 60;
+    if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+    return m + ':' + String(sec).padStart(2, '0');
+  }
+  function updateFloorElapsed() {
+    $$('[data-elapsed-since]').forEach(function (el) {
+      el.textContent = 'Elapsed ' + formatElapsed(el.getAttribute('data-elapsed-since'));
+    });
   }
   function formatPct(wins, played) { return played ? Math.round((wins / played) * 100) + '%' : '0%'; }
 
@@ -1427,6 +1443,7 @@
     state.tickTimer = window.setInterval(function () {
       if (state.route === 'lobby' && state.session && document.visibilityState === 'visible') {
         updateAutoCountdowns();
+        updateFloorElapsed();
         maybeAutoTick();
       }
     }, 500);
@@ -1772,7 +1789,8 @@
           (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
           (eloChip(m.b_user_id) ? ' ' + eloChip(m.b_user_id) : '') + '</div>' +
           '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span>' +
-          '<span class="time-text">' + fmtTime(m.created_at) + '</span></div></div>' +
+          '<span class="time-text">Started ' + esc(fmtTime(m.created_at)) + '</span>' +
+          '<span class="time-text floor-elapsed" data-elapsed-since="' + esc(m.created_at || '') + '">Elapsed ' + esc(formatElapsed(m.created_at)) + '</span></div></div>' +
         '<div class="floor-side"><button type="button" class="btn-mini" data-action="open-match" data-match-id="' + esc(m.id) + '">Details</button>' +
           (isHost() ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
         '</div></div>';
@@ -1947,6 +1965,7 @@
     var floor = renderFloor();
     $('#activeMatches').innerHTML = floor;
     $('#activeCount').textContent = String(activeMatchList().length);
+    updateFloorElapsed();
     $('#playersSummary').textContent = activeSeats().length + ' in room · ' + invitedSeats().length + ' invited';
     $('#peopleLists').innerHTML = renderPeople();
     renderSide();

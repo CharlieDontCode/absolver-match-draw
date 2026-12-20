@@ -1050,3 +1050,7 @@ body.is-activity-compact .station-copy{max-width:none}
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .btn:hover:not(:disabled){transform:none}
 }
+
+/* CN region capsule + floor elapsed timer */
+.tag-region--cn{background:#d94a4a;color:#fff;border-color:#bd3737}
+.floor-elapsed{color:#5a5045;font-variant-numeric:tabular-nums}
