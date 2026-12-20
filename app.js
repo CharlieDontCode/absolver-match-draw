@@ -61,6 +61,8 @@
     activityUser: null,
     accessToken: null,
     activityQuitSent: false,
+    presenceSig: null,
+    presenceWarned: false,
     createPublic: false,
     publicRooms: [],
     publicRoomsLoading: false,
@@ -715,6 +717,40 @@
     if (on) syncActivityBarHeight();
     else document.body.classList.remove('activity-bottom-bar');
   }
+  function richPresenceActivity() {
+    var inRoom = !!(state.route === 'lobby' && state.session && state.mySeat);
+    if (!inRoom) {
+      return { type: 0, state: 'Lurking', details: null };
+    }
+    var details = 'Queuing for a match';
+    if (state.myMatch) details = 'Duking it out';
+    else if (state.mySeat.state === 'break') details = 'Taking A break';
+    return { type: 0, state: 'In a room', details: details };
+  }
+  function presenceFailed(sig, err) {
+    if (state.presenceSig === sig) state.presenceSig = null;
+    if (!state.presenceWarned) {
+      state.presenceWarned = true;
+      console.warn('Rich Presence update failed', err);
+    }
+  }
+  function syncRichPresence() {
+    if (!state.isActivity) return;
+    var sdk = window.MATCH_DRAW_DISCORD_SDK;
+    if (!sdk || !sdk.commands || typeof sdk.commands.setActivity !== 'function') return;
+    var activity = richPresenceActivity();
+    var sig = JSON.stringify(activity);
+    if (sig === state.presenceSig) return;
+    state.presenceSig = sig;
+    try {
+      var result = sdk.commands.setActivity({ activity: activity });
+      if (result && typeof result.catch === 'function') {
+        result.catch(function (err) { presenceFailed(sig, err); });
+      }
+    } catch (err) {
+      presenceFailed(sig, err);
+    }
+  }
   async function boot() {
     if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_KEY) {
       showBootError('Supabase configuration is missing. Check config.js.');
@@ -729,6 +765,7 @@
         window.MATCH_DRAW_ACTIVITY_ACTIVE = true;
       }
       applyActivityView();
+      syncRichPresence();
       if (isActivity) {
         window.addEventListener('resize', syncActivityBarHeight);
         window.addEventListener('orientationchange', syncActivityBarHeight);
@@ -803,6 +840,7 @@
     $('#viewHome').hidden = name !== 'home';
     $('#viewLobby').hidden = name !== 'lobby';
     if (!$('#bootError').hidden) $('#bootError').hidden = true;
+    syncRichPresence();
   }
   function showHomeNotice(msg) {
     var el = $('#homeNotice');
@@ -1028,6 +1066,7 @@
     state.autoTickInFlight = false;
     state.autoTickLast = 0;
     document.title = 'Match Draw — Absolver community matchmaking';
+    syncRichPresence();
   }
   function loseLobby(message, kind) {
     leaveLobbyLocal();
@@ -1774,6 +1813,7 @@
   }
   function renderLobby() {
     if (!state.session || !state.mySeat) return;
+    syncRichPresence();
     $('#lobbyLoading').hidden = true;
     $('#lobbyContent').hidden = false;
     updateTopbarSession();

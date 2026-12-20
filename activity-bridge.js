@@ -40,7 +40,7 @@
       response_type: 'code',
       state: '',
       prompt: 'none',
-      scope: ['identify', 'applications.commands']
+      scope: ['identify', 'applications.commands', 'rpc.activities.write']
     });
     if (!auth || !auth.code) throw new Error('Discord authorization was not completed.');
 

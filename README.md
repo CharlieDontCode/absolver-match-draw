@@ -119,6 +119,7 @@ The Match Draw website can also run as a Discord Activity (embedded iframe). Nor
 Notes:
 - The token endpoint disables Supabase JWT verification because it is called before a session exists; it validates the one-time Discord OAuth code and never exposes the client secret.
 - Discord's Activity proxy supports WebSockets (Supabase Realtime) but not WebRTC, so the browser-to-browser **Check connection** ping panel is replaced with a short note inside Discord; it remains available on the normal website.
+- **Rich Presence:** inside Discord, the Activity calls `setActivity()` (OAuth scope `rpc.activities.write`, requested by `activity-bridge.js`) whenever room state changes. The state line shows **Lurking** on the home screen or **In a room** while seated; the details line shows **Duking it out** during an active/disputed match, **Taking A break** when on break, and **Queuing for a match** otherwise.
 - The Activity URL keeps Discord's handshake query params while the user navigates rooms. Copied invite links use `PUBLIC_SITE_URL`, not the `discordsays.com` proxy origin.
 
 ## Connection check: what it measures
