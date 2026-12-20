@@ -647,8 +647,7 @@
   function activityAutoLeave() {
     if (!state.isActivity || state.activityQuitSent) return;
     if (state.route !== 'lobby' || !state.lobbyId || !state.mySeat || !state.accessToken) return;
-    // Do not leave an unresolved match; reopening will restore the match panel.
-    if (state.myMatch) return;
+    // Closing the Activity counts as leaving: any active match is forfeited server-side.
     state.activityQuitSent = true;
     var url = location.origin + '/sb/rest/v1/rpc/api_quit_activity';
     try {
@@ -1002,8 +1001,15 @@
     return amSideA(m) ? m.b_user_id : m.a_user_id;
   }
   function involvesMe(m) { return m && state.user && (m.a_user_id === state.user.id || m.b_user_id === state.user.id); }
-  function matchStatusLabel(s) {
+  function matchStatusLabel(s, m) {
+    if (s === 'completed' && m && m.forfeit_by) return 'Forfeit';
     return { active: 'Active', disputed: 'Score mismatch', completed: 'Confirmed', voided: 'Voided' }[s] || s;
+  }
+  function forfeitPlayerName(m) {
+    if (!m || !m.forfeit_by) return null;
+    if (m.forfeit_by === m.a_user_id) return m.a_name;
+    if (m.forfeit_by === m.b_user_id) return m.b_name;
+    return 'A player';
   }
   function seatStatusLabel(s) {
     return { pool: 'Not ready', ready: 'Ready', break: 'On break', matched: 'In match', invited: 'Invited', left: 'Left', removed: 'Removed' }[s] || s;
@@ -1633,14 +1639,17 @@
         '<div class="match-title-row">' + avatarHtml(oppName, '', avatarFor(opponentUserId(m))) +
         '<h2>You <span class="vs-small">vs</span> ' + esc(oppName) + '</h2></div></div>' +
         '<div class="match-badges"><span class="target-pill target-pill--light">First to ' + esc(String(raceTo)) + '</span>' +
-        '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span></div></div>' +
+        '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span></div></div>' +
       '<div class="match-body">' +
         '<div class="match-side-card">' + contactHtml + '<div class="ping-panel" id="pingPanel">' + pingPanelHtml() + '</div></div>' +
         '<div class="score-zone">' + scoreHtml + '</div>' +
       '</div>' +
-      (isHost() ? '<div class="match-foot">' +
-        '<button type="button" class="btn btn-outline btn-sm" data-action="host-result" data-match-id="' + esc(m.id) + '">' + (disputed ? 'Confirm result' : 'Set result') + '</button>' +
-        '<button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button></div>' : '') +
+      '<div class="match-foot">' +
+        (isHost()
+          ? '<button type="button" class="btn btn-outline btn-sm" data-action="host-result" data-match-id="' + esc(m.id) + '">' + (disputed ? 'Confirm result' : 'Set result') + '</button>' +
+            '<button type="button" class="btn btn-danger-soft btn-sm" data-action="void-match" data-match-id="' + esc(m.id) + '">Void match</button>'
+          : '<button type="button" class="btn btn-danger-soft btn-sm" data-action="leave-session">Forfeit &amp; leave</button>') +
+      '</div>' +
       '</section>';
   }
   function renderFloor() {
@@ -1654,7 +1663,7 @@
           ' <span class="vs-small">vs</span> ' + esc(m.b_name) +
           (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
           (eloChip(m.b_user_id) ? ' ' + eloChip(m.b_user_id) : '') + '</div>' +
-          '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span>' +
+          '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span>' +
           '<span class="time-text">' + fmtTime(m.created_at) + '</span></div></div>' +
         '<div class="floor-side"><button type="button" class="btn-mini" data-action="open-match" data-match-id="' + esc(m.id) + '">Details</button>' +
           (isHost() ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
@@ -1771,6 +1780,7 @@
       }).join('') + '</tbody></table>';
   }
   function matchScoreDisplay(m) {
+    if (m.status === 'completed' && m.forfeit_by) return { text: 'Forfeit', dim: false };
     if (m.status === 'completed') return { text: m.score_a + '–' + m.score_b, dim: false };
     if (m.status === 'voided' && m.score_a != null && m.score_b != null) return { text: 'was ' + m.score_a + '–' + m.score_b, dim: true };
     if (m.status === 'disputed') return { text: '?', dim: true };
@@ -1785,7 +1795,7 @@
     var showVoid = hostLive && m.status !== 'voided';
     return '<div class="hist-item" data-action="open-match" data-match-id="' + esc(m.id) + '" role="button" tabindex="0" aria-label="Open match details: ' + esc(m.a_name) + ' vs ' + esc(m.b_name) + '">' +
       '<div class="hist-main"><div class="hist-players">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
-      '<div class="hist-meta">' + esc(matchStatusLabel(m.status)) + ' · ' + fmtDate(m.created_at) + '</div></div>' +
+      '<div class="hist-meta">' + esc(matchStatusLabel(m.status, m)) + ' · ' + fmtDate(m.created_at) + '</div></div>' +
       '<span class="hist-score' + (sc.dim ? ' is-dim' : '') + '">' + esc(sc.text) + '</span>' +
       (showResult ? '<button type="button" class="btn-mini" data-action="host-result" data-match-id="' + esc(m.id) + '">' + (m.status === 'completed' ? 'Edit' : 'Result') + '</button>' : '') +
       (showVoid ? '<button type="button" class="btn-mini danger" data-action="void-match" data-match-id="' + esc(m.id) + '">Void</button>' : '') +
@@ -2414,7 +2424,7 @@
     var m = state.matchLookup.get(matchId);
     if (!m || !isHost() || !state.session) return;
     state.resultMatchId = m.id;
-    $('#resultSub').textContent = [sessionNameFor(m.session_id), matchStatusLabel(m.status)].filter(Boolean).join(' · ');
+    $('#resultSub').textContent = [sessionNameFor(m.session_id), matchStatusLabel(m.status, m)].filter(Boolean).join(' · ');
     $('#resultNameA').textContent = m.a_name;
     $('#resultNameB').textContent = m.b_name;
     $('#resultScoreA').setAttribute('aria-label', 'Score for ' + m.a_name);
@@ -2488,9 +2498,10 @@
     var winner = m.winner_user_id ? (m.winner_user_id === m.a_user_id ? m.a_name : m.b_name) : null;
     var hasScore = m.score_a != null && m.score_b != null;
     var rows = [];
-    rows.push(['Status', matchStatusLabel(m.status)]);
+    rows.push(['Status', matchStatusLabel(m.status, m)]);
     rows.push(['Room', sessionNameFor(m.session_id) || '—']);
     if (winner) rows.push(['Winner', winner]);
+    if (m.forfeit_by) rows.push(['Forfeit by', (forfeitPlayerName(m) || 'A player') + (m.forfeit_at ? ' · ' + fmtDate(m.forfeit_at) : '')]);
     rows.push(['Started', fmtDate(m.created_at)]);
     if (m.completed_at) rows.push(['Completed', fmtDate(m.completed_at)]);
     if (m.confirmed_by) rows.push(['Confirmed by', 'Host' + (m.confirmed_at ? ' · ' + fmtDate(m.confirmed_at) : '')]);
@@ -2508,9 +2519,9 @@
         '<button type="button" class="icon-btn" data-close-dialog="matchDialog" aria-label="Close match details">×</button></div>' +
       '<div class="dialog-body">' +
         '<div class="match-dialog-score"><div><div class="match-dialog-players">' + esc(m.a_name) + ' <span class="vs-small">vs</span> ' + esc(m.b_name) + '</div>' +
-          '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status)) + '</span>' +
+          '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span>' +
           (winner ? '<span class="time-text">Winner: ' + esc(winner) + '</span>' : '') + '</div></div>' +
-          '<div class="big-score">' + (hasScore ? m.score_a + '–' + m.score_b : '—') + '</div></div>' +
+          '<div class="big-score">' + (m.forfeit_by ? 'Forfeit' : (hasScore ? m.score_a + '–' + m.score_b : '—')) + '</div></div>' +
         (detailHtml ? '<div class="detail-grid">' + detailHtml + '</div>' : '') +
         (m.void_reason ? '<div class="void-reason"><strong>Void reason</strong>' + esc(m.void_reason) + '</div>' : '') +
         scoreClaimsHtml(m, claims) +
@@ -2883,21 +2894,29 @@
         return;
       }
       case 'leave-session': {
+        var lvMatch = state.myMatch && (state.myMatch.status === 'active' || state.myMatch.status === 'disputed') ? state.myMatch : null;
+        var lvOpp = lvMatch ? opponentName(lvMatch) : '';
         var lvOk = await askConfirm({
-          title: 'Leave this room?',
-          body: 'Your seat will be released and you will return to the home screen.',
-          confirmLabel: 'Leave room',
+          title: lvMatch ? 'Forfeit this match and leave?' : 'Leave this room?',
+          body: lvMatch
+            ? 'Leaving now forfeits your match against ' + lvOpp + ' and awards them the win. Your seat will be released and you will return to the home screen.'
+            : 'Your seat will be released and you will return to the home screen.',
+          confirmLabel: lvMatch ? 'Forfeit & leave' : 'Leave room',
           danger: true
         });
         if (!lvOk) return;
         await act(target, async function () {
-          await rpc('api_leave_session', { p_session_id: state.lobbyId });
+          var lvRes = await rpc('api_leave_session', { p_session_id: state.lobbyId });
           leaveLobbyLocal();
           clearUrl();
           showView('home');
           renderHome();
           await loadHomeData();
-          toast('You left the room.');
+          if (lvMatch || (lvRes && lvRes.forfeited)) {
+            toast(lvMatch ? 'Match forfeited — ' + lvOpp + ' awarded the win. You left the room.' : 'Match forfeited. You left the room.');
+          } else {
+            toast('You left the room.');
+          }
         });
         return;
       }
