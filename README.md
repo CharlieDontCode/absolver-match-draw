@@ -11,13 +11,13 @@ A shared, real-time matchmaking lobby for the Absolver community. It replaces th
 
 ## What it does
 
-- **Create or join a room** with a 6-character code or invite link. When creating, choose the room's **First to** target (1–10 wins, default 3) and **Visibility**: **Public** (eye icon) lists the room in the expandable **Public rooms** panel on the home page so anyone can join from there, while **Private** (slashed-eye icon) is code/invite only. Hosts can switch visibility at any time from the host controls. Scoring rules and host result checks follow that room's target.
+- **Create or join a room** with a 6-character code or invite link. When creating, choose the room's **First to** target (1–10 wins, default 3) and **Visibility**: **Public** (eye icon, the default) lists the room in the expandable **Public rooms** panel on the home page so anyone can join from there, while **Private** (slashed-eye icon) is code/invite only. Hosts can switch visibility at any time from the host controls. Scoring rules and host result checks follow that room's target.
 - **Duplicate names get numbered automatically** — if `Alex` is already in the room, the next `Alex` joins as `Alex (1)`, then `Alex (2)`, and so on. This applies to players joining by code and to seats the host adds by invite.
 - **Persistent local player profile** — display name, optional Steam friend code, and an optional **Absolver mask avatar** from the built-in mask picker (86 masks with search). Profiles are saved to your browser identity; no email or password. Mask choices persist once migration `0006_avatar_rooms_race.sql` is applied.
 - **Status module & match alert:** your status card includes a queue clock: a large pairing countdown when automatic pairing is running, and **Waiting for a match** with an animated diamond loader while queued. When a match is found, a bottom-right **You got a match!** popup appears and a soft ping plays; the speaker toggle in the top bar or popup mutes/unmutes it (saved in localStorage).
-- **Two matchmaking modes** (host switch):
+- **Two matchmaking modes** (rooms start in **Automatic**; host can switch):
   - **Manual** — players press **Ready**; the host selects two Ready players (including themselves) and presses **Pair selected**. There is no random draw.
-  - **Automatic queue** — Ready players collect for a 12-second window (host can press **Pair now** to run immediately), then the smart pairing engine pairs everyone it can.
+  - **Automatic queue** (default) — Ready players collect for a 12-second window (host can press **Pair now** to run immediately), then the smart pairing engine pairs everyone it can.
 - **Smart pairing options** (Automatic mode, host toggles, both ON by default):
   - **New opponents first** — strongly prefers pairs who have never played each other in this session; also prefers giving games to players with fewer matches.
   - **Balance by hidden Elo** — a private rating rebuilt from confirmed matches in this session only (starts at 1000, Elo K=24, voided matches excluded, host-confirmed results included). Other players never see ratings; the host can view every active player's Elo via the host-only `api_host_get_ratings` function, shown as small **Elo** chips next to player names and in active-match rows.
@@ -120,6 +120,7 @@ Notes:
 - The token endpoint disables Supabase JWT verification because it is called before a session exists; it validates the one-time Discord OAuth code and never exposes the client secret.
 - Discord's Activity proxy supports WebSockets (Supabase Realtime) but not WebRTC, so the browser-to-browser **Check connection** ping panel is replaced with a short note inside Discord; it remains available on the normal website.
 - **Rich Presence:** inside Discord, the Activity calls `setActivity()` (OAuth scope `rpc.activities.write`, requested by `activity-bridge.js`) whenever room state changes. The state line shows **Lurking** on the home screen or **In a room** while seated; the details line shows **Duking it out** during an active/disputed match, **Taking A break** when on break, and **Queuing for a match** otherwise.
+- **Compact Activity view:** the status and Players panels sit on the left with **Room chat** beside them on the right under the host controls (stacking below on narrow phone screens). Use **Full site** in the top bar for standings, floor, announcements and the footer.
 - The Activity URL keeps Discord's handshake query params while the user navigates rooms. Copied invite links use `PUBLIC_SITE_URL`, not the `discordsays.com` proxy origin.
 
 ## Connection check: what it measures

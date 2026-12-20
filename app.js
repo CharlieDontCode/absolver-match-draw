@@ -63,7 +63,7 @@
     activityQuitSent: false,
     presenceSig: null,
     presenceWarned: false,
-    createPublic: false,
+    createPublic: true,
     publicRooms: [],
     publicRoomsLoading: false,
     route: 'boot',
@@ -2001,22 +2001,22 @@
       try {
         var sess, fallback = false, visibilityFallback = false;
         try {
-          sess = await rpc('api_create_room', { p_name: name, p_mode: 'manual', p_race_to: raceTo, p_is_public: isPublicRoom });
+          sess = await rpc('api_create_room', { p_name: name, p_mode: 'auto', p_race_to: raceTo, p_is_public: isPublicRoom });
         } catch (e) {
           if (!isMissingFunction(e)) throw e;
           try {
-            sess = await rpc('api_create_room', { p_name: name, p_mode: 'manual', p_race_to: raceTo });
+            sess = await rpc('api_create_room', { p_name: name, p_mode: 'auto', p_race_to: raceTo });
             visibilityFallback = true;
           } catch (e2) {
             if (!isMissingFunction(e2)) throw e2;
             fallback = true;
             visibilityFallback = true;
-            sess = await rpc('api_create_session', { p_name: name, p_mode: 'manual' });
+            sess = await rpc('api_create_session', { p_name: name, p_mode: 'auto' });
           }
         }
         $('#createName').value = '';
         if (raceSel) raceSel.value = '3';
-        state.createPublic = false;
+        state.createPublic = true;
         updateCreateVisibility();
         await enterLobby(sess.id);
         if (visibilityFallback && isPublicRoom) {

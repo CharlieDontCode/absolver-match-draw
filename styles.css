@@ -959,7 +959,18 @@ body.is-activity-compact .home-desc,
 body.is-activity-compact .site-footer,
 body.is-activity-compact .floor-card,
 body.is-activity-compact .lobby-aside,
-body.is-activity-compact .social-grid{display:none!important}
+body.is-activity-compact .announcements-card{display:none!important}
+body.is-activity-compact #lobbyContent:not([hidden]){display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr);gap:12px;align-items:start}
+body.is-activity-compact #hostStrip{grid-column:1/-1;min-width:0}
+body.is-activity-compact .lobby-grid,
+body.is-activity-compact .lobby-main,
+body.is-activity-compact .social-grid{display:contents}
+body.is-activity-compact #yourStation{grid-column:1;grid-row:2;min-width:0}
+body.is-activity-compact .players-card{grid-column:1;grid-row:3}
+body.is-activity-compact .chat-card{grid-column:2;grid-row:2 / span 2;align-self:start;display:flex;flex-direction:column;min-width:0;min-height:0;padding:14px 16px 14px}
+body.is-activity-compact .chat-card .card-head{margin-bottom:9px}
+body.is-activity-compact .chat-list{flex:0 1 auto;min-height:0;max-height:380px}
+body.is-activity-compact .chat-form{margin-top:10px;padding-top:10px}
 body.is-activity-compact .home-view{padding:18px 0 26px}
 body.is-activity-compact .home-cards{grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr)}
 body.is-activity-compact .home-card{min-height:0}
@@ -967,7 +978,7 @@ body.is-activity-compact .home-card .btn{margin-top:8px}
 body.is-activity-compact .lobby-view{padding:12px 0 22px}
 body.is-activity-compact .lobby-main{gap:12px}
 body.is-activity-compact .lobby-grid{grid-template-columns:minmax(0,1fr)}
-body.is-activity-compact .host-strip{padding:12px 16px 13px;margin-bottom:12px}
+body.is-activity-compact .host-strip{padding:12px 16px 13px;margin-bottom:0}
 body.is-activity-compact .host-mode-help,
 body.is-activity-compact .host-options-help{display:none}
 body.is-activity-compact .host-strip-head{margin-bottom:8px}
@@ -979,6 +990,13 @@ body.is-activity-compact .station-copy{max-width:none}
   body.is-activity-compact .home-or{height:44px;width:100%}
   body.is-activity-compact .home-view{padding:14px 0 20px}
   body.is-activity-compact .station-card{padding:16px 14px 14px}
+  body.is-activity-compact #lobbyContent:not([hidden]){grid-template-columns:minmax(0,1fr)}
+  body.is-activity-compact #hostStrip,
+  body.is-activity-compact #yourStation,
+  body.is-activity-compact .players-card,
+  body.is-activity-compact .chat-card{grid-column:1;grid-row:auto}
+  body.is-activity-compact .chat-card{padding:14px}
+  body.is-activity-compact .chat-list{max-height:300px}
 }
 @media (max-width:520px){
   .activity-view-btn{padding:0 9px;font-size:10.5px;min-height:32px}
