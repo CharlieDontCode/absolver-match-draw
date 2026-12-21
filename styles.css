@@ -1313,6 +1313,10 @@ html[data-theme="dark"] .mask-search-wrap input:focus{background:#1c1712;border-
 html[data-theme="dark"] .field select{
   background-color:#17130f;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23b3a592' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  background-size:16px 16px;
+  padding-right:40px;
 }
 html[data-theme="dark"] .form-error{background:#3a1d1d;border-color:#5c2c2c;color:#ffb0a1}
 html[data-theme="dark"] .mask-initial-btn.is-selected,
