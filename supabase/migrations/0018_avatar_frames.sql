@@ -63,12 +63,12 @@ begin
   n := char_length(t);
   if m = 0 then return n; end if;
   if n = 0 then return m; end if;
-  prev := array_fill(0, array[n + 1], 0);
+  prev := array_fill(0, array[n + 1]);
   for j in 0..n loop
     prev[j + 1] := j;
   end loop;
   for i in 1..m loop
-    cur := array_fill(0, array[n + 1], 0);
+    cur := array_fill(0, array[n + 1]);
     cur[1] := i;
     for j in 1..n loop
       cost := case when substr(s, i, 1) = substr(t, j, 1) then 0 else 1 end;
