@@ -1108,12 +1108,14 @@ body.is-activity-compact .station-copy{max-width:none}
 
 
 /* ============================================================ ACHIEVEMENTS + TITLE PICKER */
-.achievements-btn{appearance:none;cursor:pointer;border-color:rgba(226,196,141,.55);background:rgba(226,196,141,.14)}
+.achievements-btn{appearance:none;cursor:pointer;border-color:rgba(226,196,141,.55);background:rgba(226,196,141,.14);gap:5px}
 .achievements-btn:hover{background:rgba(226,196,141,.26)}
+.achievements-arrow{display:inline-block;font:800 12px/1 var(--body);background-image:linear-gradient(90deg,#4be0ff 0%,#7f8cff 50%,#e879f9 100%);background-size:100% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 5px rgba(255,255,255,.22));animation:achievementsArrow 1.25s ease-in-out infinite}
+@keyframes achievementsArrow{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
 .achievements-label{display:inline-block;line-height:1;background-image:linear-gradient(90deg,#ff4d6d 0%,#ff9f43 7%,#ffe66d 14%,#4be07a 21%,#38d6ff 29%,#6c7bff 36%,#d66bff 43%,#ff4d6d 50%,#ff9f43 57%,#ffe66d 64%,#4be07a 71%,#38d6ff 79%,#6c7bff 86%,#d66bff 93%,#ff4d6d 100%);background-size:200% 100%;background-repeat:repeat;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:achievementRainbow 3.8s linear infinite;filter:drop-shadow(0 0 5px rgba(255,255,255,.22))}
 .achievements-btn:hover .achievements-label{filter:drop-shadow(0 0 7px rgba(255,255,255,.38))}
 @keyframes achievementRainbow{from{background-position:0% 50%}to{background-position:200% 50%}}
-@media (prefers-reduced-motion:reduce){.achievements-label{animation:none;background-position:35% 50%}}
+@media (prefers-reduced-motion:reduce){.achievements-label{animation:none;background-position:35% 50%}.achievements-arrow{animation:none;transform:translateX(2px)}}
 .achievements-view{padding:30px 0 58px}
 .achievements-wrap{width:min(980px,calc(100% - clamp(28px,4.4vw,56px)));margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .achievements-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 18px;flex-wrap:wrap}
