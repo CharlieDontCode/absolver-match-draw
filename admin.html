@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Admin · Match Draw</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261220l">
-  <link rel="stylesheet" href="admin.css?v=20261220l">
+  <link rel="stylesheet" href="styles.css?v=20261220m">
+  <link rel="stylesheet" href="admin.css?v=20261220m">
 </head>
 <body class="admin-body">
   <header class="topbar" id="topbar">
@@ -127,11 +127,17 @@
               <label class="field" for="editTitleStyle">
                 <span class="field-label">Title style</span>
                 <select id="editTitleStyle">
-                  <option value="founder">Founder — animated purple → pink Ballet</option>
+                  <option value="founder">Founder — Playball, purple → pink</option>
                   <option value="gold">Gold</option>
                   <option value="ember">Ember</option>
                   <option value="frost">Frost</option>
                   <option value="neon">Neon</option>
+                  <option value="lion">The Lion — Ultra, gold → black</option>
+                  <option value="emperor">The Emperor — Almendra, dark red → black</option>
+                  <option value="sweater">Ugly Sweater Gang — Borel, lime → orange</option>
+                  <option value="overlord">OVERLORD — Instrument Serif, purple → white</option>
+                  <option value="fold">Legend of the Fold — Pirata One, bright red</option>
+                  <option value="sixtyseven">67 — Comic Sans, white with shadow</option>
                 </select>
               </label>
             </div>
@@ -158,13 +164,35 @@
           </form>
         </section>
       </div>
+
+      <section class="card admin-rooms-card" aria-label="Rooms">
+        <div class="admin-rooms-head">
+          <div>
+            <p class="eyebrow-small">Rooms</p>
+            <h2>All rooms</h2>
+            <p class="admin-sub">Rooms older than a week are ended automatically to save space. Join a live room, or close it here as an admin. Changes apply the next time a room refreshes.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="adminRoomsRefreshBtn">Refresh</button>
+        </div>
+        <form id="adminRoomForm" class="admin-search-form admin-room-form" autocomplete="off">
+          <input id="adminRoomSearch" type="search" maxlength="80" placeholder="Search rooms by name, code, host or end reason…" aria-label="Search rooms">
+          <select id="adminRoomStatus" aria-label="Room status">
+            <option value="all">All statuses</option>
+            <option value="live">Live</option>
+            <option value="ended">Ended</option>
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm" id="adminRoomsSearchBtn">Search</button>
+        </form>
+        <p class="admin-hint" id="adminRoomsMeta">Loading rooms…</p>
+        <div id="adminRooms" class="admin-rooms"></div>
+      </section>
     </section>
   </main>
 
-  <script src="config.js?v=20261220l"></script>
-  <script src="masks.js?v=20261220l"></script>
-  <script src="vendor/supabase.js?v=20261220l"></script>
-  <script src="activity-bridge.js?v=20261220l"></script>
-  <script src="admin.js?v=20261220l"></script>
+  <script src="config.js?v=20261220m"></script>
+  <script src="masks.js?v=20261220m"></script>
+  <script src="vendor/supabase.js?v=20261220m"></script>
+  <script src="activity-bridge.js?v=20261220m"></script>
+  <script src="admin.js?v=20261220m"></script>
 </body>
 </html>

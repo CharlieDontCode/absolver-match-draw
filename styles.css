@@ -1056,27 +1056,98 @@ body.is-activity-compact .station-copy{max-width:none}
 .floor-elapsed{color:#5a5045;font-variant-numeric:tabular-nums}
 
 /* ============================================================ COSMETIC TITLES / SKINS / ADMIN LINK */
-@font-face{font-family:'Ballet';src:url('assets/fonts/ballet.woff2?v=20261220j') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Playball';src:url('assets/fonts/playball.woff2?v=20261220m') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Ultra';src:url('assets/fonts/ultra.woff2?v=20261220m') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Almendra';src:url('assets/fonts/almendra-700.woff2?v=20261220m') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Borel';src:url('assets/fonts/borel.woff2?v=20261220m') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Pirata One';src:url('assets/fonts/pirata-one.woff2?v=20261220m') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Comic Neue';src:url('assets/fonts/comic-neue-700.woff2?v=20261220m') format('woff2');font-weight:700;font-style:normal;font-display:swap}
 .admin-link{display:inline-flex;align-items:center;min-height:34px;padding:0 11px;border-radius:999px;border:1px solid rgba(226,196,141,.4);background:rgba(226,196,141,.12);color:var(--gold-light);font:700 11px/1 var(--body);letter-spacing:.02em;text-decoration:none;white-space:nowrap;flex:none;transition:background-color .15s,border-color .15s,color .15s}
 .admin-link:hover{background:rgba(226,196,141,.24);border-color:rgba(226,196,141,.7);color:#fff}
 .admin-link[hidden]{display:none}
-.player-title{display:inline-block;vertical-align:middle;line-height:1.1;white-space:nowrap;font:800 .78em/1.1 var(--body);letter-spacing:.01em;padding:1px 0}
-.title-style-founder{font-family:'Ballet',cursive;font-weight:400;font-size:1.45em;letter-spacing:0;padding:0 .06em 0 0;background:linear-gradient(100deg,#2a0a3d 0%,#521566 22%,#92318f 48%,#ff7fbe 74%,#ffd2e8 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:titleShimmer 4.8s ease-in-out infinite alternate}
-@keyframes titleShimmer{0%{background-position:0% 50%}100%{background-position:100% 50%}}
+.player-title{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 .78em/1.05 var(--body);letter-spacing:0;padding:1px 0;margin-left:2px}
+@keyframes titleShimmer{from{background-position:0% 50%}to{background-position:200% 50%}}
+.title-style-founder{font-family:'Playball',cursive;font-weight:400;font-size:1.2em;line-height:1.05;letter-spacing:0;padding:0 .04em 0 0;background-image:linear-gradient(100deg,#3a0d4f 0%,#6a1d78 12%,#a8349c 25%,#e056a8 37%,#ff9ecb 50%,#e056a8 63%,#a8349c 75%,#6a1d78 88%,#3a0d4f 100%);background-repeat:repeat;background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:titleShimmer 5.2s linear infinite}
 .title-style-gold{color:#8a6420;text-shadow:0 1px 0 rgba(255,255,255,.45)}
 .title-style-ember{color:#b44026}
 .title-style-frost{color:#3c7099}
 .title-style-neon{color:#a12f9f;text-shadow:0 0 8px rgba(255,120,230,.45)}
+.title-style-lion{font-family:'Ultra',serif;font-weight:400;font-size:.88em;line-height:1.12;letter-spacing:.005em;padding:0 .06em .1em 0;background-image:linear-gradient(100deg,#f9d976 0%,#e2b747 13%,#a67c1c 27%,#4a3509 41%,#100c04 50%,#4a3509 59%,#a67c1c 73%,#e2b747 87%,#f9d976 100%);background-repeat:repeat;background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:titleShimmer 5.8s linear infinite}
+.title-style-emperor{font-family:'Almendra',serif;font-weight:700;font-size:1.14em;line-height:1.02;letter-spacing:.015em;padding:.08em .05em .18em 0;background-image:linear-gradient(100deg,#d03030 0%,#a01818 15%,#650c0c 33%,#260404 50%,#650c0c 67%,#a01818 85%,#d03030 100%);background-repeat:repeat;background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:titleShimmer 6.2s linear infinite}
+.title-style-sweater{font-family:'Borel',cursive;font-weight:400;font-size:1.02em;line-height:1.3;letter-spacing:.002em;padding:.55em .08em .12em 0;background-image:linear-gradient(100deg,#4fd400 0%,#8eea12 15%,#d9e61a 31%,#ffb400 43%,#ff6a00 50%,#ffb400 57%,#d9e61a 69%,#8eea12 85%,#4fd400 100%);background-repeat:repeat;background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:titleShimmer 5s linear infinite;filter:drop-shadow(0 1px 0 rgba(30,50,0,.22))}
+.title-style-overlord{font-family:'Instrument Serif',serif;font-weight:400;font-size:1.3em;line-height:1;letter-spacing:.045em;padding:0 .05em 0 0;background-image:linear-gradient(100deg,#26093f 0%,#45146f 16%,#7435ad 34%,#b993e6 45%,#fdf9ff 50%,#b993e6 55%,#7435ad 66%,#45146f 84%,#26093f 100%);background-repeat:repeat;background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:titleShimmer 5.6s linear infinite;filter:drop-shadow(0 1px 0 rgba(40,10,70,.35))}
+.title-style-fold{font-family:'Pirata One',cursive;font-weight:400;font-size:1.28em;line-height:1;letter-spacing:.012em;padding:.16em .05em .24em 0;color:#e11d1d;-webkit-text-fill-color:#e11d1d}
+.title-style-sixtyseven{font-family:'Comic Sans MS','Comic Neue',cursive;font-weight:700;font-size:1.16em;line-height:1.2;letter-spacing:.01em;padding:0 .08em 0 0;color:#fff;-webkit-text-fill-color:#fff;text-shadow:0 0 .08em #000,1.5px 1.5px 0 #141414,-1px 1.5px 0 #141414,1px -1px 0 #141414,-1px -1px 0 #141414,0 3px 0 #141414,0 4px 5px rgba(0,0,0,.45)}
 .avatar--skin img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
-.host-strip .player-title.title-style-founder{font-size:1.55em;padding:0 .08em 0 0}
-@media (prefers-reduced-motion:reduce){.title-style-founder{animation:none;background-position:35% 50%}}
+.host-strip .player-title.title-style-founder{font-size:1.24em}
+@media (prefers-reduced-motion:reduce){.title-style-founder,.title-style-lion,.title-style-emperor,.title-style-sweater,.title-style-overlord{animation:none;background-position:35% 50%}}
 
-/* Founder title fit + readability */
-.player-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1;vertical-align:middle;margin-left:2px}
-.title-style-founder{font-size:1em;line-height:.9;padding:0 .05em 0 0;background-image:linear-gradient(100deg,#3a0d4f 0%,#6a1d78 26%,#b23b9e 52%,#f06fb1 78%,#ff9ecb 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
-.host-strip .player-title.title-style-founder{font-size:1.05em;padding:0 .05em 0 0}
-.admin-preview .player-title,.admin-result-name .player-title{font-size:.95em}
-.admin-edit-title h2 .player-title{font-size:.85em}
+/* Title fit inside dense rows */
 .profile-strip-name-row,.match-title-row,.seat-main,.chat-msg-head,.hist-players,.floor-players,.admin-result-name,.admin-preview,.admin-edit-title{min-width:0}
 .admin-edit-title h2,.admin-preview,.admin-result-name{max-width:100%}
-.admin-preview .player-title,.admin-result-name .player-title,.profile-strip-name-row .player-title,.seat-main .player-title,.chat-msg-head .player-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.profile-strip-name-row .player-title,.seat-main .player-title,.chat-msg-head .player-title,.admin-preview .player-title,.admin-result-name .player-title{max-width:100%;vertical-align:middle}
+.player-titles{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0 5px;min-width:0;max-width:100%;vertical-align:middle}
+
+
+/* ============================================================ ACHIEVEMENTS + TITLE PICKER */
+.achievements-btn{appearance:none;cursor:pointer}
+.achievements-view{padding:30px 0 58px}
+.achievements-wrap{width:min(980px,calc(100% - clamp(28px,4.4vw,56px)));margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.achievements-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 18px;flex-wrap:wrap}
+.achievements-head h1{font-family:"Instrument Serif","Times New Roman",serif;font-weight:400;font-size:clamp(2.5rem,5.4vw,3.8rem);line-height:1;letter-spacing:.004em;color:var(--ink);margin:2px 0 8px}
+.achievements-head .eyebrow-small{color:var(--gold-dark);margin:0}
+.achievements-sub{font-size:12.5px;line-height:1.66;color:var(--muted);max-width:650px}
+.achievements-back{flex:none}
+.achievements-mine{padding:14px 16px;background:linear-gradient(180deg,#fdf9f1,#f5ecdd);border-color:var(--line)}
+.achievements-mine-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.achievements-mine-copy{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.achievements-mine-copy .eyebrow-small{color:var(--gold-dark);margin:0}
+.achievements-mine-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0;font-size:15px}
+.achievements-mine-name strong{font-weight:800;font-size:15px;line-height:1.25}
+.achievements-mine-note{font-size:11.5px;line-height:1.5;color:var(--muted)}
+.achievements-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.achievement-card{padding:15px 17px 14px;display:flex;flex-direction:column;gap:9px;min-width:0;position:relative}
+.achievement-card.is-claimed{border-color:#a8d5c0;background:linear-gradient(180deg,#f8fcf8,#f0f7f1)}
+.achievement-card.is-ready{border-color:rgba(189,74,50,.42);box-shadow:0 12px 26px -18px rgba(189,74,50,.55)}
+.achievement-head{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;width:100%}
+.achievement-status{display:flex;align-items:center;min-height:22px}
+.achievement-title{font-size:29px;line-height:1.08;max-width:100%;min-width:0;width:100%}
+.achievement-title .player-title{margin-left:0;max-width:100%;font-size:.78em}
+.achievement-desc{margin:0;font-size:12.5px;line-height:1.62;font-style:italic;color:var(--ink-3)}
+.achievement-holders{margin-top:auto;padding-top:9px;border-top:1px solid var(--line-2);font:500 10.5px/1.45 var(--mono);letter-spacing:.01em;color:var(--muted)}
+.ach-claimed{display:inline-flex;align-items:center;gap:6px;font:700 11px/1 var(--body);letter-spacing:.01em;color:var(--green-dark);background:var(--green-soft);border:1px solid #a8d5c0;border-radius:999px;padding:6px 10px 6px 7px}
+.ach-tick{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:var(--green);color:#fff;font:800 10px/1 var(--body);flex:none}
+.ach-locked{display:inline-flex;align-items:center;font:600 9.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:6px 9px;border:1px dashed var(--line);border-radius:999px;background:rgba(243,237,225,.55)}
+.achievements-empty{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:32px 18px;color:var(--muted);font-size:13px;text-align:center}
+.achievements-empty p{margin:0}
+#achievementsError{margin:0}
+.title-picker-wrap{display:block;min-width:0}
+.title-picker{display:flex;flex-direction:column;gap:7px;max-height:268px;overflow:auto;padding:1px 2px 2px 1px}
+.title-pick{appearance:none;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:7px 11px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);text-align:left;cursor:pointer;transition:border-color .15s,background-color .15s,box-shadow .15s,opacity .15s}
+.title-pick:hover:not(:disabled){border-color:var(--gold-dark);background:#fdf8ee}
+.title-pick.is-on{border-color:var(--green);background:var(--green-soft);box-shadow:inset 0 0 0 1px rgba(35,117,87,.35)}
+.title-pick:disabled{opacity:.42;cursor:not-allowed}
+.title-pick-check{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:#fff;font:800 11px/1 var(--body);flex:none}
+.title-pick.is-on .title-pick-check{background:var(--green);border-color:var(--green)}
+.title-pick-text{flex:1 1 auto;min-width:0;font-size:24px;line-height:1.05;overflow:hidden}
+.title-pick-text .player-title{margin-left:0;max-width:100%;vertical-align:middle}
+.title-pick-tag{flex:none;font:600 9px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:right}
+.title-picker-note,.title-picker-empty{margin:0;font-size:11.5px;line-height:1.5;color:var(--muted)}
+.title-picker-empty{padding:10px 11px;border:1px dashed var(--line);border-radius:10px;background:rgba(243,237,225,.6)}
+body.is-activity-compact .achievements-view{padding:14px 0 26px}
+body.is-activity-compact .achievements-wrap{width:min(980px,calc(100% - 28px))}
+@media (max-width:640px){
+  .achievements-view{padding:20px 0 40px}
+  .achievements-wrap{width:calc(100% - 26px);gap:12px}
+  .achievements-head h1{font-size:clamp(2.15rem,11vw,2.9rem)}
+  .achievements-list{grid-template-columns:1fr;gap:11px}
+  .achievement-card{padding:13px 14px 12px}
+  .achievement-title{font-size:26px}
+  .achievements-mine{padding:12px}
+  .title-pick-text{font-size:22px}
+  .title-pick-tag{display:none}
+}
+@media (max-width:390px){
+  .achievements-btn{padding:0 8px;font-size:10px}
+  .admin-link{padding:0 8px}
+}

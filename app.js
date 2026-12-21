@@ -124,6 +124,9 @@
     avatarsUnavailable: false,
     cosmeticsByUser: {},
     myCosmetics: null,
+    achievements: null,
+    achievementsError: '',
+    achievementsReturn: 'home',
     isAdmin: false,
     session: null,
     players: [],
@@ -162,6 +165,7 @@
     confirmResolve: null,
     resultMatchId: null,
     profileMaskDraft: '',
+    profileTitleDraft: [],
     soundMuted: store.get(SOUND_KEY) === '1',
     audioCtx: null,
     matchPopupTimer: null,
@@ -294,6 +298,42 @@
   function maskById(id) {
     return id ? (MASK_BY_ID[id] || null) : null;
   }
+  /* Achievement catalog. Edit the italic descriptions here. */
+  var ACHIEVEMENTS = [
+    { key: 'lion', title: 'The Lion', style: 'lion', description: 'Stayed in rooms for 420 hours. Inspired by Emeria.' },
+    { key: 'emperor', title: 'The Emperor', style: 'emperor', description: 'Defeated a player who holds The Emperor. Inspired by Boouu.' },
+    { key: 'sweater', title: 'Ugly Sweater Gang', style: 'sweater', description: 'Hosted 67 rooms. Inspired by Edidalus.' },
+    { key: 'overlord', title: 'OVERLORD', style: 'overlord', description: 'Won 99 REDUX matches against worthy rivals. Inspired by CHRL1E.' },
+    { key: 'fold', title: 'Legend of the Fold', style: 'fold', description: 'Hosted 99 VANILLA rooms. Inspired by Alex Shakura.' },
+    { key: 'sixtyseven', title: '67', style: 'sixtyseven', description: 'Typed 67 in one room’s chat, 67 times.' }
+  ];
+  function achievementInfo(key) {
+    for (var i = 0; i < ACHIEVEMENTS.length; i++) {
+      if (ACHIEVEMENTS[i].key === key) return ACHIEVEMENTS[i];
+    }
+    return null;
+  }
+  function ownedTitlesList() {
+    var c = state.myCosmetics || {};
+    var list = Array.isArray(c.owned_titles) ? c.owned_titles.slice() : [];
+    if (!list.length && c.title) {
+      list = [{ key: 'custom', text: c.title, style: c.title_style || 'founder', source: 'custom' }];
+    }
+    return list.filter(function (t) { return t && t.key && t.text; });
+  }
+  function initialProfileTitleDraft(owned) {
+    var c = state.myCosmetics || {};
+    var keys = owned.map(function (t) { return t.key; });
+    var draft = [];
+    if (Array.isArray(c.display_titles)) {
+      c.display_titles.forEach(function (k) {
+        if (keys.indexOf(k) >= 0 && draft.indexOf(k) < 0 && draft.length < 2) draft.push(k);
+      });
+    } else if (keys.indexOf('custom') >= 0) {
+      draft.push('custom');
+    }
+    return draft;
+  }
   function cosmeticsFor(userId) {
     if (!userId) return null;
     var id = String(userId);
@@ -303,10 +343,18 @@
   }
   function titleBadgeHtml(userId) {
     var c = cosmeticsFor(userId);
-    var title = c && c.title ? String(c.title).trim() : '';
-    if (!title) return '';
-    var style = c.title_style || 'founder';
-    return ' <span class="player-title title-style-' + esc(style) + '">' + esc(title) + '</span>';
+    if (!c) return '';
+    var titles = [];
+    if (Array.isArray(c.titles)) {
+      titles = c.titles.filter(function (t) { return t && String(t.text || '').trim(); }).slice(0, 2);
+    }
+    if (!titles.length && c.title && String(c.title).trim()) {
+      titles = [{ text: String(c.title).trim(), style: c.title_style || 'founder' }];
+    }
+    if (!titles.length) return '';
+    return ' <span class="player-titles">' + titles.map(function (t) {
+      return '<span class="player-title title-style-' + esc(t.style || 'founder') + '">' + esc(String(t.text).trim()) + '</span>';
+    }).join('') + '</span>';
   }
   function avatarSkinUrl(userId) {
     var c = cosmeticsFor(userId);
@@ -548,12 +596,16 @@
       var data = await rpc('api_admin_me', {});
       if (data && data.is_admin) {
         state.isAdmin = true;
-        state.myCosmetics = Object.assign({}, state.myCosmetics || {}, {
+        var merged = {
           title: data.title || null,
           title_style: data.title_style || 'founder',
           avatar_skin_url: data.avatar_skin_url || null,
           avatar_frame_url: data.avatar_frame_url || null
-        });
+        };
+        if (Array.isArray(data.titles)) merged.titles = data.titles;
+        if (Array.isArray(data.owned_titles)) merged.owned_titles = data.owned_titles;
+        if (data.display_titles === null || Array.isArray(data.display_titles)) merged.display_titles = data.display_titles;
+        state.myCosmetics = Object.assign({}, state.myCosmetics || {}, merged);
       } else {
         state.isAdmin = false;
       }
@@ -564,6 +616,58 @@
     if (link) {
       link.href = 'admin.html' + activityParamSuffix();
       link.hidden = !state.isAdmin;
+    }
+  }
+  function renderProfileTitlePicker() {
+    var host = $('#profileTitlesPicker');
+    if (!host) return;
+    var owned = ownedTitlesList();
+    if (!owned.length) {
+      host.innerHTML = '<p class="title-picker-empty">No titles yet. Unlock titles in Achievements — or an admin can give you a custom title.</p>';
+      return;
+    }
+    var draft = state.profileTitleDraft || [];
+    owned = owned.filter(function (t) { return draft.indexOf(t.key) >= 0; }).concat(owned.filter(function (t) { return draft.indexOf(t.key) < 0; }));
+    var note = draft.length
+      ? 'Showing ' + draft.length + ' of 2 title' + (draft.length === 1 ? '' : 's') + ' on your player card.'
+      : 'No title selected — your player card will show your name without a title.';
+    host.innerHTML = '<div class="title-picker" role="group" aria-label="Titles to display">' + owned.map(function (t) {
+      var on = draft.indexOf(t.key) >= 0;
+      var full = !on && draft.length >= 2;
+      return '<button type="button" class="title-pick' + (on ? ' is-on' : '') + '" data-action="toggle-profile-title" data-title-key="' + esc(t.key) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (full ? ' disabled' : '') + '>' +
+        '<span class="title-pick-check" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+        '<span class="title-pick-text"><span class="player-title title-style-' + esc(t.style || 'founder') + '">' + esc(t.text) + '</span></span>' +
+        '<span class="title-pick-tag">' + (t.source === 'custom' ? 'Custom' : 'Achievement') + '</span>' +
+      '</button>';
+    }).join('') + '</div><p class="title-picker-note">' + esc(note) + ' You can display up to 2 titles.</p>';
+  }
+  function toggleProfileTitle(key) {
+    if (!key) return;
+    var ownedKeys = ownedTitlesList().map(function (t) { return t.key; });
+    if (ownedKeys.indexOf(key) < 0) return;
+    var draft = (state.profileTitleDraft || []).slice();
+    var idx = draft.indexOf(key);
+    if (idx >= 0) {
+      draft.splice(idx, 1);
+    } else {
+      if (draft.length >= 2) { toast('You can display up to 2 titles. Untick one first.', 'error'); return; }
+      draft.push(key);
+    }
+    state.profileTitleDraft = draft;
+    renderProfileTitlePicker();
+  }
+  async function saveTitleSelection() {
+    if (!state.myCosmetics) return;
+    var draft = (state.profileTitleDraft || []).slice(0, 2);
+    try {
+      var res = await rpc('api_set_display_titles', { p_titles: draft });
+      state.myCosmetics = Object.assign({}, state.myCosmetics || {}, {
+        titles: Array.isArray(res.titles) ? res.titles : [],
+        owned_titles: Array.isArray(res.owned_titles) ? res.owned_titles : (state.myCosmetics.owned_titles || []),
+        display_titles: Array.isArray(res.display_titles) ? res.display_titles : draft
+      });
+    } catch (e) {
+      if (!isMissingFunction(e)) throw e;
     }
   }
   function openProfileDialog(opts) {
@@ -588,6 +692,8 @@
     if (search) search.value = '';
     filterMaskGrid('');
     syncMaskPicker();
+    state.profileTitleDraft = initialProfileTitleDraft(ownedTitlesList());
+    renderProfileTitlePicker();
     $('#profileError').hidden = true;
     $('#profileError').textContent = '';
     $('#profileCloseX').hidden = required;
@@ -701,6 +807,7 @@
           game_mod: gameMod
         });
       }
+      await saveTitleSelection();
       state.profile = data;
       store.set(PROFILE_KEY, JSON.stringify(data));
       state.profileRequired = false;
@@ -710,6 +817,11 @@
       if (tagsMissing) toast('Profile saved. Run migration 0011 to store tags and enforce room eligibility.');
       else if (missingV2 && draftAvatar) toast('Profile saved. Run migration 0006 to store mask icons in your profile.');
       else toast('Profile saved.', 'good');
+      if (state.route === 'achievements') {
+        await loadAchievements();
+        renderAchievements();
+        return;
+      }
       if (state.pendingAction) {
         var ok = await consumePendingAction();
         if (ok) return;
@@ -982,6 +1094,8 @@
       }
       state.user = session.user;
       state.accessToken = session.access_token || null;
+      var achBtnBoot = $('#achievementsBtn');
+      if (achBtnBoot) achBtnBoot.hidden = false;
       if (state.client.auth && state.client.auth.onAuthStateChange) {
         try {
           state.client.auth.onAuthStateChange(function (ev, sess) {
@@ -1023,6 +1137,8 @@
     state.route = name;
     $('#viewHome').hidden = name !== 'home';
     $('#viewLobby').hidden = name !== 'lobby';
+    var achievementsView = document.getElementById('viewAchievements');
+    if (achievementsView) achievementsView.hidden = name !== 'achievements';
     if (!$('#bootError').hidden) $('#bootError').hidden = true;
     syncRichPresence();
   }
@@ -2848,6 +2964,102 @@
   }
 
   /* ---------------------------------------------------------------- event handling */
+  async function loadAchievements() {
+    state.achievementsError = '';
+    if (!state.client || !state.user) { state.achievements = []; return; }
+    try {
+      var data = await rpc('api_get_achievements', {});
+      state.achievements = Array.isArray(data) ? data : [];
+    } catch (e) {
+      if (isMissingFunction(e)) state.achievementsError = 'Achievements are not available yet. Run migration 0014 in Supabase.';
+      else state.achievementsError = formatError(e);
+      state.achievements = [];
+    }
+  }
+  function renderAchievementsMine() {
+    var host = $('#achievementsMine');
+    if (!host) return;
+    if (!state.user) { host.hidden = true; host.innerHTML = ''; return; }
+    var name = state.profile ? state.profile.display_name : '';
+    var titles = ownedTitlesList();
+    host.hidden = false;
+    host.innerHTML = '<div class="achievements-mine-row">' +
+      avatarHtml(name, 'avatar--lg', state.profile ? state.profile.avatar : null, state.user.id) +
+      '<div class="achievements-mine-copy"><p class="eyebrow-small">Your player card</p>' +
+      '<div class="achievements-mine-name"><strong>' + esc(name || 'Player') + '</strong>' + titleBadgeHtml(state.user.id) + '</div>' +
+      '<span class="achievements-mine-note">' + (titles.length
+        ? 'Choose up to 2 of your ' + titles.length + ' title' + (titles.length === 1 ? '' : 's') + ' to show beside your name.'
+        : 'You have no titles yet. Claim one below or ask an admin for a custom title.') + '</span></div>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-action="open-profile">Choose titles</button>' +
+    '</div>';
+  }
+  function renderAchievements() {
+    var host = $('#achievementsList');
+    if (!host) return;
+    renderAchievementsMine();
+    var errEl = $('#achievementsError');
+    if (errEl) {
+      errEl.hidden = !state.achievementsError;
+      errEl.textContent = state.achievementsError || '';
+    }
+    if (!state.achievements || !state.achievements.length) {
+      if (!state.achievementsError) {
+        host.innerHTML = '<div class="card achievements-empty"><span class="spinner" aria-hidden="true"></span> Loading achievements…</div>';
+      } else {
+        host.innerHTML = '<div class="card achievements-empty"><p>Could not load achievements right now.</p><button type="button" class="btn btn-outline btn-sm" data-action="refresh-achievements">Try again</button></div>';
+      }
+      return;
+    }
+    var byKey = {};
+    state.achievements.forEach(function (a) { if (a && a.key) byKey[a.key] = a; });
+    host.innerHTML = ACHIEVEMENTS.map(function (info) {
+      var a = byKey[info.key] || {};
+      var claimed = !!a.claimed;
+      var eligible = !!a.eligible;
+      var count = Number(a.holder_count || 0);
+      var countText = count === 0
+        ? 'No players have this title yet · admins excluded'
+        : count + (count === 1 ? ' player has' : ' players have') + ' this title · admins excluded';
+      return '<article class="card achievement-card' + (claimed ? ' is-claimed' : (eligible ? ' is-ready' : '')) + '">' +
+        '<div class="achievement-head"><div class="achievement-status">' + (claimed
+          ? '<span class="ach-claimed"><span class="ach-tick" aria-hidden="true">✓</span> Claimed</span>'
+          : (eligible
+            ? '<button type="button" class="btn btn-primary btn-sm" data-action="claim-achievement" data-key="' + esc(info.key) + '">Claim title</button>'
+            : '<span class="ach-locked">Not earned yet</span>')) + '</div>' +
+        '<div class="achievement-title"><span class="player-title title-style-' + esc(info.style) + '">' + esc(info.title) + '</span></div></div>' +
+        '<p class="achievement-desc">' + esc(info.description) + '</p>' +
+        '<p class="achievement-holders">' + esc(countText) + '</p>' +
+      '</article>';
+    }).join('');
+  }
+  async function openAchievements() {
+    if (state.route === 'lobby' && state.lobbyId) state.achievementsReturn = 'lobby';
+    else if (state.route !== 'achievements') state.achievementsReturn = 'home';
+    showView('achievements');
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+    state.achievements = null;
+    state.achievementsError = '';
+    renderAchievements();
+    await loadMyCosmetics();
+    renderAchievementsMine();
+    await loadAchievements();
+    renderAchievements();
+  }
+  async function closeAchievements() {
+    var back = state.achievementsReturn;
+    if (back === 'lobby' && state.lobbyId) {
+      showView('lobby');
+      try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+      await refreshLobby({ silent: true });
+    } else {
+      showView('home');
+      renderHome();
+      if (state.user) {
+        try { await loadHomeData(); } catch (e) { /* ignore */ }
+      }
+    }
+  }
+
   async function handleDocumentClick(ev) {
     var closer = ev.target && ev.target.closest ? ev.target.closest('[data-close-dialog]') : null;
     if (closer) {
@@ -2861,6 +3073,41 @@
     switch (action) {
       case 'open-profile':
         openProfileDialog({ required: false });
+        return;
+      case 'open-achievements':
+        await openAchievements();
+        return;
+      case 'close-achievements':
+        await closeAchievements();
+        return;
+      case 'refresh-achievements':
+        state.achievementsError = '';
+        renderAchievements();
+        await loadAchievements();
+        renderAchievements();
+        return;
+      case 'claim-achievement': {
+        var claimKey = target.dataset.key;
+        if (!claimKey || target.disabled) return;
+        target.disabled = true;
+        var claimOldLabel = target.textContent;
+        target.textContent = 'Claiming…';
+        try {
+          var claimRes = await rpc('api_claim_achievement', { p_key: claimKey });
+          var claimInfo = achievementInfo(claimKey);
+          toast(claimRes && claimRes.already_claimed ? 'Title already claimed.' : 'Title claimed: ' + (claimInfo ? claimInfo.title : claimKey), 'good');
+          await loadMyCosmetics();
+          await loadAchievements();
+          renderAchievements();
+        } catch (e) {
+          toast(formatError(e), 'error');
+        } finally {
+          if (target.isConnected) { target.disabled = false; target.textContent = claimOldLabel; }
+        }
+        return;
+      }
+      case 'toggle-profile-title':
+        toggleProfileTitle(target.dataset.titleKey);
         return;
       case 'toggle-activity-view':
         if (!state.isActivity) return;

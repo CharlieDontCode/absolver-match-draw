@@ -49,7 +49,43 @@
 @media (max-width:560px){
   .admin-main{padding:16px 0 38px}
   .admin-field-grid{grid-template-columns:minmax(0,1fr)}
-  .admin-search-card,.admin-edit-card{padding:14px 13px 15px}
+  .admin-search-card,.admin-edit-card,.admin-rooms-card{padding:14px 13px 15px}
   .admin-back{padding:7px 10px}
   .admin-who{max-width:120px}
+}
+/* Rooms panel */
+.admin-rooms-card{margin-top:16px;padding:16px 16px 18px;min-width:0}
+.admin-rooms-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:12px}
+.admin-rooms-head > div{min-width:0}
+.admin-rooms-head .eyebrow-small{margin:0 0 3px}
+.admin-rooms-head h2{font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin:0 0 4px}
+.admin-rooms-head .admin-sub{margin:0;max-width:640px}
+.admin-rooms-head .btn{flex:none}
+.admin-room-form{margin-bottom:0}
+.admin-room-form input{flex:1 1 220px}
+.admin-room-form select{flex:0 1 150px;min-width:120px;min-height:40px;border:1px solid var(--line);border-radius:9px;background:#fbf8f2;padding:8px 10px;font:600 12.5px/1.4 var(--body);color:var(--ink);outline:none}
+.admin-room-form select:focus{border-color:var(--ink-3);box-shadow:0 0 0 3px rgba(145,127,88,.16)}
+.admin-room-form .btn{min-height:40px;flex:none}
+.admin-rooms{display:flex;flex-direction:column;gap:7px;max-height:520px;overflow:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:#c8bca8 transparent}
+.admin-room{border:1px solid var(--line-2);border-radius:10px;background:var(--card-2);padding:10px 11px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.admin-room.is-live{border-left:3px solid var(--green);padding-left:9px}
+.admin-room.is-ended{background:rgba(243,237,225,.55)}
+.admin-room-top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.admin-room-name{font-size:13px;font-weight:800;line-height:1.35;overflow-wrap:anywhere}
+.admin-room-code{font:500 10.5px/1.4 var(--mono);color:var(--muted);letter-spacing:.02em}
+.admin-room-chip{display:inline-flex;align-items:center;font:700 9px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:4px 7px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);flex:none;margin-left:auto}
+.admin-room-chip.is-live{color:var(--green-dark);background:var(--green-soft);border-color:#a8d5c0}
+.admin-room-chip.is-ended{color:var(--ink-3);background:#efe7da;border-color:#d8ccba}
+.admin-room-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;font-size:10.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.admin-room-meta strong{color:var(--ink-3);font-weight:700}
+.admin-room-reason{font-style:italic;color:var(--ink-3)}
+.admin-room-tags{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.admin-room-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:2px}
+.admin-room-actions .btn{min-height:30px;padding:0 11px;font-size:10.5px}
+.admin-rooms-empty{margin:0;padding:18px 12px;text-align:center;color:var(--muted);font-size:12px;border:1px dashed var(--line);border-radius:10px}
+@media (max-width:640px){
+  .admin-rooms-card{padding:14px 13px 15px}
+  .admin-room-form input{flex:1 1 100%}
+  .admin-room-form select{flex:1 1 120px}
+  .admin-room-chip{margin-left:0}
 }

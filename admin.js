@@ -37,8 +37,12 @@
     selected: null,
     masks: Array.isArray(window.ABSOLVER_MASKS) ? window.ABSOLVER_MASKS : [],
     searching: false,
-    saving: false
+    saving: false,
+    rooms: [],
+    roomsLoading: false,
+    endingRoomId: null
   };
+  var TITLE_STYLES = ['founder', 'gold', 'ember', 'frost', 'neon', 'lion', 'emperor', 'sweater', 'overlord', 'fold', 'sixtyseven'];
 
   var MASK_BY_ID = {};
   state.masks.forEach(function (m) { if (m && m.id) MASK_BY_ID[m.id] = m; });
@@ -69,7 +73,7 @@
     var t = String(title || '').trim();
     if (!t) return '';
     var s = style || 'founder';
-    if (['founder', 'gold', 'ember', 'frost', 'neon'].indexOf(s) < 0) s = 'founder';
+    if (TITLE_STYLES.indexOf(s) < 0) s = 'founder';
     return '<span class="player-title title-style-' + esc(s) + '">' + esc(t) + '</span>';
   }
   function regionLabel(v) {
@@ -87,8 +91,16 @@
     return parts.length ? '<span class="tag-list">' + parts.join('') + '</span>' : '';
   }
   function titleBadgeFor(u) {
-    if (!u || !u.title) return '';
-    return ' ' + titleHtml(u.title, u.title_style);
+    if (!u) return '';
+    var list = Array.isArray(u.titles) ? u.titles.filter(function (t) {
+      return t && String(t.key || '').trim() && String(t.text || '').trim();
+    }).slice(0, 2) : [];
+    if (!list.length) {
+      return u.title ? ' ' + titleHtml(u.title, u.title_style) : '';
+    }
+    return ' <span class="player-titles">' + list.map(function (t) {
+      return titleHtml(t.text, t.style || 'founder');
+    }).join('') + '</span>';
   }
 
   async function rpc(fn, args) {
@@ -288,6 +300,128 @@
     }
   }
 
+  function formatWhen(value) {
+    if (!value) return '';
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return String(value);
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function setRoomsMeta(text, isError) {
+    var el = $('#adminRoomsMeta');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('is-error', !!isError);
+  }
+
+  function roomJoinUrl(code) {
+    var raw = String(window.MATCH_DRAW_ACTIVITY_PARAMS || location.search || '').replace(/^\?/, '');
+    var params = new URLSearchParams(raw);
+    params.set('join', code);
+    return './?' + params.toString();
+  }
+
+  function renderRooms() {
+    var host = $('#adminRooms');
+    if (!host) return;
+    if (!state.rooms.length) {
+      host.innerHTML = '<p class="admin-rooms-empty">No rooms matched this filter.</p>';
+      return;
+    }
+    host.innerHTML = state.rooms.map(function (r) {
+      var live = r.status === 'live';
+      var ending = state.endingRoomId === r.id;
+      var hostName = r.host_name || (r.is_host ? 'You' : (r.host_id ? 'Unknown host' : 'No host'));
+      var players = Number(r.player_count || 0);
+      var matches = Number(r.match_count || 0);
+      var extraTags = [
+        r.is_public ? 'Public' : 'Private',
+        r.matchmaking_mode === 'auto' ? 'Auto pair' : 'Manual pair',
+        'First to ' + (r.race_to || 3)
+      ];
+      var meta = [];
+      meta.push('<span>Host <strong>' + esc(hostName) + '</strong>' + (r.is_host ? ' (you)' : '') + '</span>');
+      meta.push('<span>Started ' + esc(formatWhen(r.created_at)) + '</span>');
+      if (!live && r.ended_at) meta.push('<span>Ended ' + esc(formatWhen(r.ended_at)) + '</span>');
+      if (!live) meta.push('<span class="admin-room-reason">' + esc(r.end_reason || 'Ended') + '</span>');
+      meta.push('<span>' + esc(players + (players === 1 ? ' player' : ' players') + ' · ' + matches + (matches === 1 ? ' active match' : ' active matches')) + '</span>');
+      var actions = '';
+      if (live) {
+        actions = '<div class="admin-room-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm admin-room-join" data-room-join="' + esc(r.code || '') + '">Join room</button>' +
+          '<button type="button" class="btn btn-danger-soft btn-sm admin-room-end" data-room-end="' + esc(r.id) + '"' + (ending ? ' disabled' : '') + '>' + (ending ? 'Ending…' : 'End room') + '</button>' +
+        '</div>';
+      }
+      var tags = (tagsHtml(r) || '') + extraTags.map(function (t) {
+        return '<span class="tag tag-flag">' + esc(t) + '</span>';
+      }).join('');
+      return '<article class="admin-room ' + (live ? 'is-live' : 'is-ended') + '" data-room-id="' + esc(r.id) + '">' +
+        '<div class="admin-room-top">' +
+          '<span class="admin-room-name">' + esc(r.name || 'Untitled room') + '</span>' +
+          '<span class="admin-room-code">#' + esc(r.code || '------') + '</span>' +
+          '<span class="admin-room-chip ' + (live ? 'is-live' : 'is-ended') + '">' + (live ? 'Live' : 'Ended') + '</span>' +
+        '</div>' +
+        '<div class="admin-room-meta">' + meta.join('') + '</div>' +
+        (tags ? '<div class="admin-room-tags">' + tags + '</div>' : '') +
+        actions +
+      '</article>';
+    }).join('');
+  }
+
+  async function loadRooms() {
+    if (!state.client || state.roomsLoading) return;
+    state.roomsLoading = true;
+    var q = ($('#adminRoomSearch') || {}).value ? $('#adminRoomSearch').value.trim() : '';
+    var status = ($('#adminRoomStatus') || {}).value || 'all';
+    var searchBtn = $('#adminRoomsSearchBtn');
+    var refreshBtn = $('#adminRoomsRefreshBtn');
+    if (searchBtn) { searchBtn.disabled = true; searchBtn.textContent = 'Searching…'; }
+    if (refreshBtn) refreshBtn.disabled = true;
+    setRoomsMeta('Loading rooms…');
+    try {
+      var rows = await rpc('api_admin_list_rooms', { p_query: q, p_status: status, p_limit: 100 });
+      state.rooms = Array.isArray(rows) ? rows : [];
+      renderRooms();
+      var liveCount = state.rooms.filter(function (r) { return r.status === 'live'; }).length;
+      var endedCount = state.rooms.length - liveCount;
+      var scope = (q || status !== 'all') ? state.rooms.length + ' room' + (state.rooms.length === 1 ? '' : 's') + ' shown' : liveCount + ' live · ' + endedCount + ' ended';
+      setRoomsMeta(scope + ' · rooms a week old are ended automatically');
+    } catch (e) {
+      console.error('Admin rooms load failed', e);
+      state.rooms = [];
+      renderRooms();
+      setRoomsMeta('Rooms failed to load: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''), true);
+    } finally {
+      state.roomsLoading = false;
+      if (searchBtn) { searchBtn.disabled = false; searchBtn.textContent = 'Search'; }
+      if (refreshBtn) refreshBtn.disabled = false;
+    }
+  }
+
+  async function endRoom(sessionId) {
+    if (!state.client || !sessionId || state.endingRoomId) return;
+    var room = state.rooms.filter(function (r) { return r.id === sessionId; })[0];
+    var label = room ? '“' + (room.name || room.code || 'this room') + '”' : 'this room';
+    if (!window.confirm('End ' + label + ' now? Active matches will be voided and players will be sent back to the home screen.')) return;
+    state.endingRoomId = sessionId;
+    renderRooms();
+    try {
+      await rpc('api_admin_end_session', { p_session_id: sessionId, p_reason: 'Closed by admin' });
+      await loadRooms();
+    } catch (e) {
+      console.error('Admin end room failed', e);
+      setRoomsMeta('Could not end room: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''), true);
+    } finally {
+      state.endingRoomId = null;
+      renderRooms();
+    }
+  }
+
+  function joinRoom(code) {
+    if (!code) return;
+    location.href = roomJoinUrl(code);
+  }
+
   function bindEvents() {
     var searchForm = $('#adminSearchForm');
     if (searchForm) searchForm.addEventListener('submit', function (ev) { ev.preventDefault(); runSearch(); });
@@ -307,6 +441,20 @@
     }
     var reset = $('#adminResetBtn');
     if (reset) reset.addEventListener('click', function () { if (state.selected) fillForm(state.selected); });
+
+    var roomForm = $('#adminRoomForm');
+    if (roomForm) roomForm.addEventListener('submit', function (ev) { ev.preventDefault(); loadRooms(); });
+    var roomStatus = $('#adminRoomStatus');
+    if (roomStatus) roomStatus.addEventListener('change', function () { loadRooms(); });
+    var roomsRefresh = $('#adminRoomsRefreshBtn');
+    if (roomsRefresh) roomsRefresh.addEventListener('click', function () { loadRooms(); });
+    var roomsHost = $('#adminRooms');
+    if (roomsHost) roomsHost.addEventListener('click', function (ev) {
+      var joinBtn = ev.target.closest ? ev.target.closest('[data-room-join]') : null;
+      if (joinBtn && roomsHost.contains(joinBtn)) { joinRoom(joinBtn.getAttribute('data-room-join')); return; }
+      var endBtn = ev.target.closest ? ev.target.closest('[data-room-end]') : null;
+      if (endBtn && roomsHost.contains(endBtn)) endRoom(endBtn.getAttribute('data-room-end'));
+    });
   }
 
   async function boot() {
@@ -362,10 +510,10 @@
       state.me = me;
       $('#adminWho').textContent = 'Admin · ' + (me.display_name || me.user_id);
       showAdminApp();
-      await runSearch();
+      await Promise.all([runSearch(), loadRooms()]);
     } catch (e) {
       console.error('Admin boot failed', e);
-      showGate('Admin check failed: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0013_admin_cosmetics.sql first.' : ''));
+      showGate('Admin check failed: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''));
     }
   }
 

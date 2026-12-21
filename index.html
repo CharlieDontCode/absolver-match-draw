@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#171310">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" href="assets/favicon.png">
-<link rel="stylesheet" href="styles.css?v=20261220l">
+<link rel="stylesheet" href="styles.css?v=20261220m">
 </head>
 <body>
 
@@ -20,6 +20,7 @@
     </button>
     <div class="topbar-session" id="topbarSession" hidden></div>
     <div class="topbar-right">
+      <button type="button" class="admin-link achievements-btn" id="achievementsBtn" data-action="open-achievements" hidden>Achievements</button>
       <a class="admin-link" id="adminLink" href="admin.html" rel="noreferrer" hidden>Admin</a>
       <button type="button" class="activity-view-btn" id="activityViewBtn" data-action="toggle-activity-view" hidden>Full site</button>
       <button type="button" class="sound-toggle" data-action="toggle-sound" data-sound-toggle aria-label="Mute match sound" title="Mute match sound" aria-pressed="false">
@@ -243,6 +244,23 @@
     </div>
   </section>
 
+  <!-- ============================== ACHIEVEMENTS ============================== -->
+  <section class="view achievements-view" id="viewAchievements" hidden>
+    <div class="achievements-wrap">
+      <div class="achievements-head">
+        <div>
+          <p class="eyebrow-small">Achievements</p>
+          <h1>Earn titles</h1>
+          <p class="achievements-sub">Complete challenges to unlock titles. Claim them here, then choose up to 2 to display beside your name.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm achievements-back" data-action="close-achievements">Back</button>
+      </div>
+      <div class="card achievements-mine" id="achievementsMine" hidden></div>
+      <p class="form-error" id="achievementsError" role="alert" hidden></p>
+      <div class="achievements-list" id="achievementsList"></div>
+    </div>
+  </section>
+
 </main>
 
 <footer class="site-footer" id="siteFooter">
@@ -351,6 +369,11 @@
           <div class="mask-grid" id="maskGrid" role="listbox" aria-label="Absolver masks"></div>
           <p class="mask-credit">Mask icons via Absolver Wiki (Fextralife) · unofficial fan project.</p>
         </div>
+      </div>
+      <div class="field" id="profileTitlesField">
+        <span class="field-label">Displayed titles <em>up to 2</em></span>
+        <div id="profileTitlesPicker" class="title-picker-wrap"></div>
+        <small class="field-help">Pick which owned titles show beside your name on your player card and in rooms.</small>
       </div>
       <p class="form-error" id="profileError" role="alert" hidden></p>
     </div>
@@ -485,10 +508,10 @@
   </span>
 </div>
 
-<script src="config.js?v=20261220l"></script>
-<script src="activity-bridge.js?v=20261220l"></script>
-<script src="masks.js?v=20261220l"></script>
-<script src="vendor/supabase.js?v=20261220l"></script>
-<script src="app.js?v=20261220l"></script>
+<script src="config.js?v=20261220m"></script>
+<script src="activity-bridge.js?v=20261220m"></script>
+<script src="masks.js?v=20261220m"></script>
+<script src="vendor/supabase.js?v=20261220m"></script>
+<script src="app.js?v=20261220m"></script>
 </body>
 </html>
