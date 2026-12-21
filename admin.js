@@ -44,14 +44,20 @@
     confirmEndRoomId: null,
     achievementBusy: false
   };
-  var TITLE_STYLES = ['founder', 'gold', 'ember', 'frost', 'neon', 'lion', 'emperor', 'sweater', 'overlord', 'fold', 'sixtyseven'];
+  var TITLE_STYLES = ['founder', 'gold', 'ember', 'frost', 'neon', 'lion', 'emperor', 'sweater', 'overlord', 'fold', 'sixtyseven', 'disciple', 'lag', 'prospect', 'friendly', 'noob', 'smile'];
   var ACHIEVEMENTS = [
     { key: 'lion', title: 'The Lion', style: 'lion' },
     { key: 'emperor', title: 'The Emperor', style: 'emperor' },
     { key: 'sweater', title: 'Ugly Sweater Gang', style: 'sweater' },
     { key: 'overlord', title: 'OVERLORD', style: 'overlord' },
     { key: 'fold', title: 'Legend of the Fold', style: 'fold' },
-    { key: 'sixtyseven', title: '67', style: 'sixtyseven' }
+    { key: 'sixtyseven', title: '67', style: 'sixtyseven' },
+    { key: 'disciple', title: 'Grand Disciple', style: 'disciple' },
+    { key: 'lag', title: 'LAG', style: 'lag' },
+    { key: 'prospect', title: 'Lost Prospect', style: 'prospect' },
+    { key: 'friendly', title: 'Friendly', style: 'friendly' },
+    { key: 'noob', title: 'NOOB', style: 'noob' },
+    { key: 'smile', title: ':)', style: 'smile' }
   ];
 
   var MASK_BY_ID = {};

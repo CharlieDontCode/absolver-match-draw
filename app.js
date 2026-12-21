@@ -305,7 +305,13 @@
     { key: 'sweater', title: 'Ugly Sweater Gang', style: 'sweater', description: 'Hosted 67 rooms. Inspired by Edidalus.' },
     { key: 'overlord', title: 'OVERLORD', style: 'overlord', description: 'Won 99 REDUX matches against worthy rivals. Inspired by CHRL1E.' },
     { key: 'fold', title: 'Legend of the Fold', style: 'fold', description: 'Hosted 99 VANILLA rooms. Inspired by Alex Shakura.' },
-    { key: 'sixtyseven', title: '67', style: 'sixtyseven', description: 'Typed 67 in one room’s chat, 67 times.' }
+    { key: 'sixtyseven', title: '67', style: 'sixtyseven', description: 'Typed 67 in one room’s chat, 67 times.' },
+    { key: 'disciple', title: 'Grand Disciple', style: 'disciple', mystery: true, description: 'Invoke a forbidden spell.', condition: 'Type "Grand Disciple" in a chat room 3 times.' },
+    { key: 'lag', title: 'LAG', style: 'lag', mystery: true, description: '"my f*cking internut!"', condition: 'Complete 5 cross-region matches.' },
+    { key: 'prospect', title: 'Lost Prospect', style: 'prospect', mystery: true, description: 'Lost in the Fold.', condition: 'Go inactive for a month and come back to play a match. You must have Discord connected.' },
+    { key: 'friendly', title: 'Friendly', style: 'friendly', description: 'Declare your Steam friend code.' },
+    { key: 'noob', title: 'NOOB', style: 'noob', description: 'Lose 10 times in a row against worthy opponents.' },
+    { key: 'smile', title: ':)', style: 'smile', description: 'Join a room of 5 people.' }
   ];
   function achievementInfo(key) {
     for (var i = 0; i < ACHIEVEMENTS.length; i++) {
@@ -3016,18 +3022,34 @@
       var a = byKey[info.key] || {};
       var claimed = !!a.claimed;
       var eligible = !!a.eligible;
-      var count = Number(a.holder_count || 0);
-      var countText = count === 0
-        ? 'No players have this title yet · admins excluded'
-        : count + (count === 1 ? ' player has' : ' players have') + ' this title · admins excluded';
-      return '<article class="card achievement-card' + (claimed ? ' is-claimed' : (eligible ? ' is-ready' : '')) + '">' +
+      var isMystery = !!info.mystery;
+      var revealed = !isMystery || claimed || eligible || !!a.revealed;
+      if (!revealed) {
+        return '<article class="card achievement-card is-mystery-locked" data-key="' + esc(info.key) + '">' +
+          '<div class="achievement-head"><div class="achievement-status"><span class="ach-mystery-pill">Mystery</span></div>' +
+          '<div class="achievement-title"><span class="ach-mystery-cover" role="img" aria-label="Hidden mystery title">???</span></div></div>' +
+          '<p class="achievement-desc">' + esc(info.description) + '</p>' +
+          '<p class="achievement-holders">Title &amp; condition hidden</p>' +
+        '</article>';
+      }
+      var displayTitle = (a.name && String(a.name).trim()) || info.title;
+      var displayStyle = (a.style && String(a.style).trim()) || info.style;
+      var rawCount = a.holder_count;
+      var count = rawCount == null ? null : Number(rawCount || 0);
+      var countText = count == null
+        ? 'Holder count hidden'
+        : (count === 0
+          ? 'No players have this title yet · admins excluded'
+          : count + (count === 1 ? ' player has' : ' players have') + ' this title · admins excluded');
+      return '<article class="card achievement-card' + (claimed ? ' is-claimed' : (eligible ? ' is-ready' : '')) + (isMystery ? ' is-mystery-revealed' : '') + '" data-key="' + esc(info.key) + '">' +
         '<div class="achievement-head"><div class="achievement-status">' + (claimed
           ? '<span class="ach-claimed"><span class="ach-tick" aria-hidden="true">✓</span> Claimed</span>'
           : (eligible
             ? '<button type="button" class="btn btn-primary btn-sm" data-action="claim-achievement" data-key="' + esc(info.key) + '">Claim title</button>'
             : '<span class="ach-locked">Not earned yet</span>')) + '</div>' +
-        '<div class="achievement-title"><span class="player-title title-style-' + esc(info.style) + '">' + esc(info.title) + '</span></div></div>' +
+        '<div class="achievement-title"><span class="player-title title-style-' + esc(displayStyle) + '">' + esc(displayTitle) + '</span></div></div>' +
         '<p class="achievement-desc">' + esc(info.description) + '</p>' +
+        (info.condition ? '<p class="achievement-condition"><span class="achievement-condition-label">Condition</span>' + esc(info.condition) + '</p>' : '') +
         '<p class="achievement-holders">' + esc(countText) + '</p>' +
       '</article>';
     }).join('');
