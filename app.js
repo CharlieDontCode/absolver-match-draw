@@ -127,6 +127,9 @@
     achievements: null,
     achievementsError: '',
     achievementsReturn: 'home',
+    achievementTab: 'titles',
+    frames: null,
+    framesError: '',
     isAdmin: false,
     session: null,
     players: [],
@@ -319,6 +322,20 @@
     }
     return null;
   }
+  var FRAMES = [
+    { key: 'christmas_hat', title: 'Christmas Hat', cls: 'avatar-frame--christmas', file: 'assets/frames/santa-hat.png', description: 'Wish someone a merry Christmas.' },
+    { key: 'cat_ears', title: 'Cat Ears', cls: 'avatar-frame--cat-ears', file: 'assets/frames/cat-ears.png', mystery: true, description: 'ฅ^˵>⩊<˵^ฅ', condition: 'Type "meow" in chat 5 times.' }
+  ];
+  function frameInfo(key) {
+    for (var i = 0; i < FRAMES.length; i++) {
+      if (FRAMES[i].key === key) return FRAMES[i];
+    }
+    return null;
+  }
+  function ownedFramesList() {
+    var c = state.myCosmetics || {};
+    return Array.isArray(c.owned_frames) ? c.owned_frames.filter(function (f) { return f && f.key; }) : [];
+  }
   function ownedTitlesList() {
     var c = state.myCosmetics || {};
     var list = Array.isArray(c.owned_titles) ? c.owned_titles.slice() : [];
@@ -343,8 +360,9 @@
   function cosmeticsFor(userId) {
     if (!userId) return null;
     var id = String(userId);
-    if (state.cosmeticsByUser && state.cosmeticsByUser[id]) return state.cosmeticsByUser[id];
     if (state.user && id === String(state.user.id) && state.myCosmetics) return state.myCosmetics;
+    if (state.cosmeticsByUser && state.cosmeticsByUser[id]) return state.cosmeticsByUser[id];
+    if (state.user && id === String(state.user.id)) return state.myCosmetics || null;
     return null;
   }
   function titleBadgeHtml(userId) {
@@ -374,14 +392,48 @@
     if (state.user && userId === state.user.id && state.profile) return state.profile.avatar || null;
     return (state.avatars && state.avatars[userId]) || null;
   }
-  function avatarHtml(name, cls, avatarId, userId) {
+  function frameAssetsFor(userId) {
+    var c = cosmeticsFor(userId);
+    var key = c && c.frame ? String(c.frame) : '';
+    return key ? frameInfo(key) : null;
+  }
+  function frameHtml(userId, frameOverride) {
+    var f = null;
+    if (frameOverride === null) return '';
+    if (typeof frameOverride === 'string' && frameOverride) f = frameInfo(frameOverride);
+    else f = frameAssetsFor(userId);
+    if (!f) return '';
+    return '<img class="avatar-frame ' + esc(f.cls) + '" src="' + esc(f.file) + '" alt="" aria-hidden="true">';
+  }
+  function avatarHtml(name, cls, avatarId, userId, frameOverride) {
     var skin = avatarSkinUrl(userId);
-    if (skin) return '<span class="avatar avatar--skin ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(skin) + '" alt="" loading="lazy"></span>';
-    var m = maskById(avatarId);
-    if (m) {
-      return '<span class="avatar avatar--mask ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(m.file) + '" alt="" loading="lazy"></span>';
+    var inner;
+    if (skin) {
+      inner = '<span class="avatar avatar--skin ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(skin) + '" alt="" loading="lazy"></span>';
+    } else {
+      var m = maskById(avatarId);
+      if (m) {
+        inner = '<span class="avatar avatar--mask ' + (cls || '') + '" aria-hidden="true"><img src="' + esc(m.file) + '" alt="" loading="lazy"></span>';
+      } else {
+        inner = '<span class="avatar ' + (cls || '') + '" style="' + avatarStyle(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>';
+      }
     }
-    return '<span class="avatar ' + (cls || '') + '" style="' + avatarStyle(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>';
+    return '<span class="avatar-wrap">' + inner + frameHtml(userId, frameOverride) + '</span>';
+  }
+  function updateAvatarFrame(el, userId) {
+    if (!el || !el.parentElement) return;
+    var wrap = el.parentElement;
+    if (!wrap.classList || !wrap.classList.contains('avatar-wrap')) return;
+    var old = wrap.querySelectorAll('.avatar-frame');
+    for (var i = 0; i < old.length; i++) old[i].remove();
+    var f = frameAssetsFor(userId);
+    if (!f) return;
+    var img = document.createElement('img');
+    img.className = 'avatar-frame ' + f.cls;
+    img.src = f.file;
+    img.alt = '';
+    img.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(img);
   }
   function setAvatarEl(el, name, avatarId, cls, userId) {
     if (!el) return;
@@ -390,17 +442,19 @@
       el.className = 'avatar' + (cls ? ' ' + cls : '') + ' avatar--skin';
       el.innerHTML = '<img src="' + esc(skin) + '" alt="">';
       el.removeAttribute('style');
-      return;
-    }
-    var m = maskById(avatarId);
-    el.className = 'avatar' + (cls ? ' ' + cls : '') + (m ? ' avatar--mask' : '');
-    if (m) {
-      el.innerHTML = '<img src="' + esc(m.file) + '" alt="">';
-      el.removeAttribute('style');
     } else {
-      el.textContent = initials(name);
-      el.setAttribute('style', avatarStyle(name));
+      var m = maskById(avatarId);
+      if (m) {
+        el.className = 'avatar' + (cls ? ' ' + cls : '') + ' avatar--mask';
+        el.innerHTML = '<img src="' + esc(m.file) + '" alt="">';
+        el.removeAttribute('style');
+      } else {
+        el.className = 'avatar' + (cls ? ' ' + cls : '');
+        el.textContent = initials(name);
+        el.setAttribute('style', avatarStyle(name));
+      }
     }
+    updateAvatarFrame(el, userId);
   }
   function fmtDate(iso) {
     if (!iso) return '—';
@@ -824,8 +878,9 @@
       else if (missingV2 && draftAvatar) toast('Profile saved. Run migration 0006 to store mask icons in your profile.');
       else toast('Profile saved.', 'good');
       if (state.route === 'achievements') {
-        await loadAchievements();
+        await Promise.all([loadAchievements(), loadFrames()]);
         renderAchievements();
+        renderFrames();
         return;
       }
       if (state.pendingAction) {
@@ -1967,7 +2022,7 @@
     return '<section class="card lobby-card match-focus' + (disputed ? ' is-disputed' : '') + '">' +
       '<div class="match-head"><div><p class="eyebrow-small">Your match</p>' +
         '<div class="match-title-row">' + avatarHtml(oppName, '', avatarFor(opponentUserId(m)), opponentUserId(m)) +
-        '<h2>You' + titleBadgeHtml(state.user.id) + ' <span class="vs-small">vs</span> ' + esc(oppName) + titleBadgeHtml(opponentUserId(m)) + '</h2></div></div>' +
+        '<h2><span class="player-name">You</span>' + titleBadgeHtml(state.user.id) + ' <span class="vs-small">vs</span> <span class="player-name">' + esc(oppName) + '</span>' + titleBadgeHtml(opponentUserId(m)) + '</h2></div></div>' +
         '<div class="match-badges"><span class="target-pill target-pill--light">First to ' + esc(String(raceTo)) + '</span>' +
         '<span class="status-chip st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span></div></div>' +
       '<div class="match-body">' +
@@ -1987,10 +2042,10 @@
     if (!active.length) return '<p class="empty-line">No active matches right now.</p>';
     return '<div class="floor-list">' + active.map(function (m) {
       return '<div class="floor-row">' +
-        '<div class="floor-main"><div class="floor-players">' + esc(m.a_name) + titleBadgeHtml(m.a_user_id) +
+        '<div class="floor-main"><div class="floor-players"><span class="player-name">' + esc(m.a_name) + '</span>' + titleBadgeHtml(m.a_user_id) +
           (m.a_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
           (eloChip(m.a_user_id) ? ' ' + eloChip(m.a_user_id) : '') +
-          ' <span class="vs-small">vs</span> ' + esc(m.b_name) + titleBadgeHtml(m.b_user_id) +
+          ' <span class="vs-small">vs</span> <span class="player-name">' + esc(m.b_name) + '</span>' + titleBadgeHtml(m.b_user_id) +
           (m.b_user_id === state.user.id ? ' <span class="badge badge-you">You</span>' : '') +
           (eloChip(m.b_user_id) ? ' ' + eloChip(m.b_user_id) : '') + '</div>' +
           '<div class="floor-meta"><span class="status-chip sm st-' + esc(m.status) + '">' + esc(matchStatusLabel(m.status, m)) + '</span>' +
@@ -2106,7 +2161,7 @@
       rows.map(function (r, i) {
         return '<tr' + (r.user_id === uid ? ' class="is-you"' : '') + '>' +
           '<td class="rank">' + (i + 1) + '</td>' +
-          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm', avatarFor(r.user_id), r.user_id) + '<span>' + esc(r.name) + '</span>' + titleBadgeHtml(r.user_id) + '</span></td>' +
+          '<td><span class="p-name">' + avatarHtml(r.name, 'avatar--sm', avatarFor(r.user_id), r.user_id) + '<span class="player-name">' + esc(r.name) + '</span>' + titleBadgeHtml(r.user_id) + '</span></td>' +
           '<td class="num">' + r.wins + '</td><td class="num">' + r.losses + '</td><td class="num">' + formatPct(r.wins, r.played) + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
@@ -2970,6 +3025,107 @@
   }
 
   /* ---------------------------------------------------------------- event handling */
+  async function loadFrames() {
+    state.framesError = '';
+    if (!state.client || !state.user) { state.frames = []; return; }
+    try {
+      var data = await rpc('api_get_frames', {});
+      state.frames = Array.isArray(data) ? data : [];
+    } catch (e) {
+      if (isMissingFunction(e)) state.framesError = 'Avatar frames are not available yet. Run migration 0018 in Supabase.';
+      else state.framesError = formatError(e);
+      state.frames = [];
+    }
+  }
+  function renderFramesMine() {
+    var host = $('#framesMine');
+    if (!host) return;
+    if (!state.user) { host.hidden = true; host.innerHTML = ''; return; }
+    var c = state.myCosmetics || {};
+    var eq = c.frame ? frameInfo(c.frame) : null;
+    var name = state.profile ? state.profile.display_name : '';
+    var avatar = state.profile ? state.profile.avatar : null;
+    host.hidden = false;
+    host.innerHTML = '<div class="achievements-mine-row">' +
+      avatarHtml(name, 'avatar--xl', avatar, state.user.id) +
+      '<div class="achievements-mine-copy"><p class="eyebrow-small">Your player card</p>' +
+      '<div class="achievements-mine-name"><strong>' + esc(name || 'Player') + '</strong>' + titleBadgeHtml(state.user.id) + '</div>' +
+      '<span class="achievements-mine-note">' + (eq ? 'Equipped frame: ' + esc(eq.title) : 'No avatar frame equipped. Claim or equip one below.') + '</span></div>' +
+      (eq ? '<button type="button" class="btn btn-outline btn-sm" data-action="unequip-frame">Unequip frame</button>' : '') +
+    '</div>';
+  }
+  function frameCardHtml(info, a, name, avatar) {
+    var claimed = !!(a && a.claimed);
+    var eligible = !!(a && a.eligible);
+    var mystery = !!info.mystery;
+    var revealed = !mystery || claimed || eligible || !!(a && a.revealed);
+    if (!revealed) {
+      return '<article class="card frame-card is-mystery-locked" data-frame-key="' + esc(info.key) + '">' +
+        '<div class="frame-card-top"><div class="frame-demo frame-demo--wide frame-demo--locked"><span class="frame-demo-cover" role="img" aria-label="Hidden mystery frame preview">???</span></div>' +
+        '<div class="frame-card-head"><span class="frame-pill frame-pill--mystery">Mystery frame</span><span class="frame-name frame-name--hidden" role="img" aria-label="Hidden mystery frame">???</span></div></div>' +
+        '<p class="frame-desc">' + esc(info.description) + '</p>' +
+        '<div class="frame-card-foot"><span class="frame-holders">Title &amp; condition hidden</span></div>' +
+      '</article>';
+    }
+    var c = state.myCosmetics || {};
+    var equipped = (c.frame === info.key) || !!(a && a.equipped);
+    var rawCount = a ? a.holder_count : 0;
+    var count = rawCount == null ? null : Number(rawCount || 0);
+    var holderText = count == null
+      ? 'Holder count hidden'
+      : (count === 0
+        ? 'No players have this frame yet · admins excluded'
+        : count + (count === 1 ? ' player has' : ' players have') + ' this frame · admins excluded');
+    var status = '';
+    if (claimed) {
+      status += '<span class="frame-claimed"><span class="frame-tick" aria-hidden="true">✓</span>Claimed</span>';
+      if (equipped) status += '<button type="button" class="frame-btn frame-btn--equipped" disabled>Equipped</button>';
+      else status += '<button type="button" class="frame-btn" data-action="equip-frame" data-key="' + esc(info.key) + '">Equip</button>';
+    } else if (eligible) {
+      status += '<button type="button" class="frame-btn frame-btn--claim" data-action="claim-frame" data-key="' + esc(info.key) + '">Claim frame</button>';
+    } else {
+      status += '<span class="ach-locked">Not earned yet</span>';
+    }
+    return '<article class="card frame-card' + (claimed ? ' is-claimed' : (eligible ? ' is-ready' : '')) + (mystery ? ' is-mystery-revealed' : '') + '" data-frame-key="' + esc(info.key) + '">' +
+      '<div class="frame-card-top"><div class="frame-demo frame-demo--wide">' + avatarHtml(name, '', avatar, state.user.id, info.key) + '</div>' +
+      '<div class="frame-card-head"><span class="frame-pill ' + (mystery ? 'frame-pill--mystery' : 'frame-pill--visible') + '">' + (mystery ? 'Mystery revealed' : 'Visible') + '</span>' +
+      '<div class="frame-name">' + esc(info.title) + '</div></div></div>' +
+      '<p class="frame-desc">' + esc(info.description) + '</p>' +
+      (info.condition && mystery ? '<p class="frame-condition"><b>Condition</b>' + esc(info.condition) + '</p>' : '') +
+      '<div class="frame-card-foot"><span class="frame-holders">' + esc(holderText) + '</span><span class="frame-status">' + status + '</span></div>' +
+    '</article>';
+  }
+  function renderFrames() {
+    var host = $('#framesList');
+    if (!host) return;
+    renderFramesMine();
+    var errEl = $('#framesError');
+    if (errEl) { errEl.hidden = !state.framesError; errEl.textContent = state.framesError || ''; }
+    if (!state.frames || !state.frames.length) {
+      host.innerHTML = state.framesError
+        ? '<div class="card achievements-empty"><p>Could not load avatar frames right now.</p><button type="button" class="btn btn-outline btn-sm" data-action="refresh-frames">Try again</button></div>'
+        : '<div class="card achievements-empty"><span class="spinner" aria-hidden="true"></span> Loading avatar frames…</div>';
+      return;
+    }
+    var byKey = {};
+    state.frames.forEach(function (f) { if (f && f.key) byKey[f.key] = f; });
+    var name = state.profile ? state.profile.display_name : '';
+    var avatar = state.profile ? state.profile.avatar : null;
+    host.innerHTML = FRAMES.map(function (info) { return frameCardHtml(info, byKey[info.key] || {}, name, avatar); }).join('');
+  }
+  function setAchievementTab(tab) {
+    state.achievementTab = tab === 'frames' ? 'frames' : 'titles';
+    var titlesPanel = $('#achievementsTitlesPanel');
+    var framesPanel = $('#achievementsFramesPanel');
+    if (titlesPanel) titlesPanel.hidden = state.achievementTab !== 'titles';
+    if (framesPanel) framesPanel.hidden = state.achievementTab !== 'frames';
+    var tabs = document.querySelectorAll('.ach-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-tab') === state.achievementTab;
+      tabs[i].classList.toggle('is-active', on);
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+  }
   async function loadAchievements() {
     state.achievementsError = '';
     if (!state.client || !state.user) { state.achievements = []; return; }
@@ -3061,9 +3217,16 @@
     try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
     state.achievements = null;
     state.achievementsError = '';
+    state.frames = null;
+    state.framesError = '';
+    state.achievementTab = 'titles';
+    setAchievementTab('titles');
     renderAchievements();
-    await loadMyCosmetics();
+    renderFrames();
+    await Promise.all([loadMyCosmetics(), loadFrames()]);
+    updateProfileChrome();
     renderAchievementsMine();
+    renderFrames();
     await loadAchievements();
     renderAchievements();
   }
@@ -3125,6 +3288,55 @@
           toast(formatError(e), 'error');
         } finally {
           if (target.isConnected) { target.disabled = false; target.textContent = claimOldLabel; }
+        }
+        return;
+      }
+      case 'achievement-tab':
+        setAchievementTab(target.getAttribute('data-tab'));
+        if (state.achievementTab === 'frames') renderFrames(); else renderAchievementsMine();
+        return;
+      case 'refresh-frames':
+        state.framesError = '';
+        renderFrames();
+        await loadFrames();
+        renderFrames();
+        return;
+      case 'claim-frame': {
+        var frameKey = target.getAttribute('data-key');
+        if (!frameKey || target.disabled) return;
+        target.disabled = true;
+        var frameOldLabel = target.textContent;
+        target.textContent = 'Claiming…';
+        try {
+          var frameRes = await rpc('api_claim_frame', { p_key: frameKey });
+          var frameMeta = frameInfo(frameKey);
+          toast(frameRes && frameRes.already_claimed ? 'Frame already claimed.' : 'Frame unlocked: ' + (frameMeta ? frameMeta.title : frameKey), 'good');
+          await loadMyCosmetics();
+          updateProfileChrome();
+          await loadFrames();
+          renderFrames();
+        } catch (e) {
+          toast(formatError(e), 'error');
+        } finally {
+          if (target.isConnected) { target.disabled = false; target.textContent = frameOldLabel; }
+        }
+        return;
+      }
+      case 'equip-frame':
+      case 'unequip-frame': {
+        var equipKey = action === 'equip-frame' ? target.getAttribute('data-key') : null;
+        if (action === 'equip-frame' && !equipKey) return;
+        target.disabled = true;
+        try {
+          await rpc('api_set_equipped_frame', { p_frame: equipKey });
+          await loadMyCosmetics();
+          updateProfileChrome();
+          await loadFrames();
+          renderFrames();
+          toast(equipKey ? 'Frame equipped.' : 'Frame unequipped.', 'good');
+        } catch (e) {
+          toast(formatError(e), 'error');
+          target.disabled = false;
         }
         return;
       }

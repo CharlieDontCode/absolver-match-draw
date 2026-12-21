@@ -42,7 +42,8 @@
     roomsLoading: false,
     endingRoomId: null,
     confirmEndRoomId: null,
-    achievementBusy: false
+    achievementBusy: false,
+    frameBusy: false
   };
   var TITLE_STYLES = ['founder', 'gold', 'ember', 'frost', 'neon', 'lion', 'emperor', 'sweater', 'overlord', 'fold', 'sixtyseven', 'disciple', 'lag', 'prospect', 'friendly', 'noob', 'smile'];
   var ACHIEVEMENTS = [
@@ -58,6 +59,11 @@
     { key: 'friendly', title: 'Friendly', style: 'friendly' },
     { key: 'noob', title: 'NOOB', style: 'noob' },
     { key: 'smile', title: ':)', style: 'smile' }
+  ];
+
+  var FRAMES = [
+    { key: 'christmas_hat', title: 'Christmas Hat', file: 'assets/frames/santa-hat.png' },
+    { key: 'cat_ears', title: 'Cat Ears', file: 'assets/frames/cat-ears.png' }
   ];
 
   var MASK_BY_ID = {};
@@ -193,6 +199,65 @@
       '</div>';
     }).join('');
   }
+  function ownedFrameKeys(u) {
+    var map = {};
+    if (!u) return map;
+    (Array.isArray(u.owned_frames) ? u.owned_frames : []).forEach(function (f) {
+      if (f && f.key) map[f.key] = true;
+    });
+    return map;
+  }
+  function renderAdminFrames(u) {
+    var host = $('#adminFrameList');
+    if (!host) return;
+    if (!u) { host.innerHTML = ''; return; }
+    var owned = ownedFrameKeys(u);
+    var busy = state.frameBusy;
+    host.innerHTML = FRAMES.map(function (f) {
+      var has = !!owned[f.key];
+      return '<div class="admin-achievement-row admin-frame-row' + (has ? ' is-owned' : '') + '">' +
+        '<span class="admin-frame-thumb"><img src="' + esc(f.file) + '" alt=""></span>' +
+        '<span class="admin-achievement-title"><span class="admin-frame-name">' + esc(f.title) + '</span></span>' +
+        (has
+          ? '<span class="admin-ach-state">✓ Granted</span><button type="button" class="btn btn-ghost btn-sm" data-admin-frame="' + esc(f.key) + '" data-grant="0"' + (busy ? ' disabled' : '') + '>Revoke</button>'
+          : '<button type="button" class="btn btn-outline btn-sm" data-admin-frame="' + esc(f.key) + '" data-grant="1"' + (busy ? ' disabled' : '') + '>Grant</button>') +
+      '</div>';
+    }).join('');
+  }
+  async function grantFrameAchievement(key, granted) {
+    if (!state.client || !state.selected || state.frameBusy) return;
+    var meta = FRAMES.filter(function (f) { return f.key === key; })[0];
+    if (!meta) return;
+    state.frameBusy = true;
+    showEditError('');
+    renderAdminFrames(state.selected);
+    try {
+      var res = await rpc('api_admin_set_frame_achievement', {
+        p_user_id: state.selected.user_id,
+        p_key: key,
+        p_granted: !!granted
+      });
+      if (!res || !res.ok) throw new Error('The server did not confirm the change.');
+      if (Array.isArray(res.owned_frames)) state.selected.owned_frames = res.owned_frames;
+      if (typeof res.equipped_frame !== 'undefined') state.selected.equipped_frame = res.equipped_frame;
+      state.results = state.results.map(function (r) {
+        return r.user_id === state.selected.user_id ? Object.assign({}, r, state.selected) : r;
+      });
+      renderResults();
+      renderAdminFrames(state.selected);
+      if (granted) {
+        showNote(res.already_had ? meta.title + ' was already granted.' : 'Granted ' + meta.title + ' frame to ' + (state.selected.display_name || 'player') + '.');
+      } else {
+        showNote('Revoked ' + meta.title + ' frame from ' + (state.selected.display_name || 'player') + '.');
+      }
+    } catch (e) {
+      console.error('Admin grant frame failed', e);
+      showEditError(formatError(e) + (isMissingFunction(e) ? ' — Run migration 0018_avatar_frames.sql first.' : ''));
+    } finally {
+      state.frameBusy = false;
+      renderAdminFrames(state.selected);
+    }
+  }
   async function grantAchievement(key, granted) {
     if (!state.client || !state.selected || state.achievementBusy) return;
     var meta = ACHIEVEMENTS.filter(function (a) { return a.key === key; })[0];
@@ -299,8 +364,8 @@
     $('#editTitle').value = u.title || '';
     $('#editTitleStyle').value = u.title_style || 'founder';
     $('#editSkinUrl').value = u.avatar_skin_url || '';
-    $('#editFrameUrl').value = u.avatar_frame_url || '';
     renderAdminAchievements(u);
+    renderAdminFrames(u);
     showEditError('');
     showNote('');
     renderPreview();
@@ -372,7 +437,7 @@
       var res = await rpc('api_admin_update_user', payload);
       var user = res && res.user ? res.user : null;
       if (user) {
-        state.selected = Object.assign({}, user);
+        state.selected = Object.assign({}, state.selected, user);
         state.results = state.results.map(function (r) { return r.user_id === user.user_id ? Object.assign({}, r, user) : r; });
         renderResults();
         fillForm(state.selected);
@@ -574,6 +639,12 @@
       var btn = ev.target.closest ? ev.target.closest('[data-admin-ach]') : null;
       if (!btn || !achHost.contains(btn) || btn.disabled) return;
       grantAchievement(btn.getAttribute('data-admin-ach'), btn.getAttribute('data-grant') === '1');
+    });
+    var frameHost = $('#adminFrameList');
+    if (frameHost) frameHost.addEventListener('click', function (ev) {
+      var btn = ev.target.closest ? ev.target.closest('[data-admin-frame]') : null;
+      if (!btn || !frameHost.contains(btn) || btn.disabled) return;
+      grantFrameAchievement(btn.getAttribute('data-admin-frame'), btn.getAttribute('data-grant') === '1');
     });
   }
 

@@ -7,9 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <title>Admin · Match Draw</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
-  <script src="theme.js?v=20261220v"></script>
-  <link rel="stylesheet" href="styles.css?v=20261220v">
-  <link rel="stylesheet" href="admin.css?v=20261220v">
+  <script src="theme.js?v=20261220w"></script>
+  <link rel="stylesheet" href="styles.css?v=20261220w">
+  <link rel="stylesheet" href="admin.css?v=20261220w">
 </head>
 <body class="admin-body">
   <header class="topbar" id="topbar">
@@ -156,17 +156,18 @@
               <small class="field-help">Admins can grant or revoke any achievement title here. Players still choose which titles to display in their profile.</small>
             </div>
 
+            <div class="field" id="adminFrameAchievementsField">
+              <span class="field-label">Grant avatar frames <em>adds the frame immediately</em></span>
+              <div id="adminFrameList" class="admin-achievement-list"></div>
+              <small class="field-help">Admins can grant or revoke avatar frame achievements here. Players equip owned frames from the Avatar Frames tab in Achievements.</small>
+            </div>
+
             <label class="field" for="editSkinUrl">
               <span class="field-label">Avatar skin image URL <em>optional</em></span>
               <input id="editSkinUrl" type="text" maxlength="500" placeholder="https://… or assets/…" spellcheck="false">
               <small class="field-help">Overrides the player's mask with a custom image. Leave blank to use their mask.</small>
             </label>
 
-            <label class="field admin-disabled" for="editFrameUrl">
-              <span class="field-label">Avatar frame <em>coming soon</em></span>
-              <input id="editFrameUrl" type="text" maxlength="500" disabled placeholder="Reserved for future avatar frames">
-              <small class="field-help">The database already reserves this field for a future avatar frames update.</small>
-            </label>
 
             <p class="form-error" id="adminEditError" role="alert" hidden></p>
             <p class="admin-save-note" id="adminEditNote" role="status" hidden></p>
@@ -204,10 +205,10 @@
     </section>
   </main>
 
-  <script src="config.js?v=20261220v"></script>
-  <script src="masks.js?v=20261220v"></script>
-  <script src="vendor/supabase.js?v=20261220v"></script>
-  <script src="activity-bridge.js?v=20261220v"></script>
-  <script src="admin.js?v=20261220v"></script>
+  <script src="config.js?v=20261220w"></script>
+  <script src="masks.js?v=20261220w"></script>
+  <script src="vendor/supabase.js?v=20261220w"></script>
+  <script src="activity-bridge.js?v=20261220w"></script>
+  <script src="admin.js?v=20261220w"></script>
 </body>
 </html>
