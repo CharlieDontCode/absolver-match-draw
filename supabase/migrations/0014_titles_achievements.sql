@@ -122,12 +122,14 @@ begin
   end if;
 
   if p_key = 'lion' then
-    -- 420 hours of cumulative time spent seated in live rooms.
-    return coalesce((
-      select sum(extract(epoch from (coalesce(ended_at, now()) - started_at)))
+    -- 420 hours in one room (per-room stay total; a new room starts from zero).
+    return exists (
+      select 1
         from public.player_room_stays
        where user_id = p_uid
-    ), 0) >= 420 * 3600;
+       group by session_id
+      having sum(extract(epoch from (coalesce(ended_at, now()) - started_at))) >= 420 * 3600
+    );
 
   elsif p_key = 'sweater' then
     -- Hosted 67 rooms.
@@ -147,6 +149,7 @@ begin
     --   * has a linked Discord account,
     --   * has a different friend code than the winner,
     --   * played a match lasting longer than 3 minutes.
+    -- Only completed results count; forfeits and voided matches never count.
     select count(*) into v_count
       from public.matches m
       join public.sessions s on s.id = m.session_id
@@ -156,6 +159,7 @@ begin
       join public.discord_activity_links dl
         on dl.user_id = lp.id and dl.discord_user_id is not null
      where m.status = 'completed'
+       and m.forfeit_by is null
        and m.winner_user_id = p_uid
        and upper(coalesce(s.game_mod, '')) = 'REDUX'
        and m.created_at is not null
@@ -171,10 +175,12 @@ begin
   elsif p_key = 'emperor' then
     -- Defeated someone holding The Emperor title (claimed achievement, or an
     -- admin-assigned custom title "The Emperor" in the Emperor style).
+    -- Only completed results count; forfeits and voided matches never count.
     return exists (
       select 1
         from public.matches m
        where m.status = 'completed'
+         and m.forfeit_by is null
          and m.winner_user_id = p_uid
          and (case when m.winner_user_id = m.a_user_id then m.b_user_id else m.a_user_id end) is not null
          and (case when m.winner_user_id = m.a_user_id then m.b_user_id else m.a_user_id end) <> p_uid
@@ -1052,10 +1058,15 @@ declare
   v_count integer := 0;
 begin
   for v_sess in
-    select id from public.sessions
-     where status = 'live'
-       and created_at < now() - p_older_than
-     order by created_at
+    select id from public.sessions s
+     where s.status = 'live'
+       and s.created_at < now() - p_older_than
+       and not exists (
+         select 1 from public.session_players sp
+          where sp.session_id = s.id
+            and sp.state in ('pool', 'ready', 'break', 'matched')
+       )
+     order by s.created_at
      for update skip locked
   loop
     if public._end_session_internal(v_sess.id, null, 'Room ended automatically to save space') then

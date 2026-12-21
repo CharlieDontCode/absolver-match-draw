@@ -300,7 +300,7 @@
   }
   /* Achievement catalog. Edit the italic descriptions here. */
   var ACHIEVEMENTS = [
-    { key: 'lion', title: 'The Lion', style: 'lion', description: 'Stayed in rooms for 420 hours. Inspired by Emeria.' },
+    { key: 'lion', title: 'The Lion', style: 'lion', description: 'Stayed in one room for 420 hours. Inspired by Emeria.' },
     { key: 'emperor', title: 'The Emperor', style: 'emperor', description: 'Defeated a player who holds The Emperor. Inspired by Boouu.' },
     { key: 'sweater', title: 'Ugly Sweater Gang', style: 'sweater', description: 'Hosted 67 rooms. Inspired by Edidalus.' },
     { key: 'overlord', title: 'OVERLORD', style: 'overlord', description: 'Won 99 REDUX matches against worthy rivals. Inspired by CHRL1E.' },
