@@ -40,9 +40,19 @@
     saving: false,
     rooms: [],
     roomsLoading: false,
-    endingRoomId: null
+    endingRoomId: null,
+    confirmEndRoomId: null,
+    achievementBusy: false
   };
   var TITLE_STYLES = ['founder', 'gold', 'ember', 'frost', 'neon', 'lion', 'emperor', 'sweater', 'overlord', 'fold', 'sixtyseven'];
+  var ACHIEVEMENTS = [
+    { key: 'lion', title: 'The Lion', style: 'lion' },
+    { key: 'emperor', title: 'The Emperor', style: 'emperor' },
+    { key: 'sweater', title: 'Ugly Sweater Gang', style: 'sweater' },
+    { key: 'overlord', title: 'OVERLORD', style: 'overlord' },
+    { key: 'fold', title: 'Legend of the Fold', style: 'fold' },
+    { key: 'sixtyseven', title: '67', style: 'sixtyseven' }
+  ];
 
   var MASK_BY_ID = {};
   state.masks.forEach(function (m) { if (m && m.id) MASK_BY_ID[m.id] = m; });
@@ -143,6 +153,76 @@
     el.textContent = message || '';
     el.classList.toggle('is-error', !!isError);
   }
+  function showRoomsError(message) {
+    var el = $('#adminRoomsError');
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || '';
+    if (message && el.scrollIntoView) {
+      try { el.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function ownedAchievementKeys(u) {
+    var map = {};
+    if (!u) return map;
+    (Array.isArray(u.owned_titles) ? u.owned_titles : []).forEach(function (t) {
+      if (t && t.key && t.key !== 'custom') map[t.key] = true;
+    });
+    return map;
+  }
+  function renderAdminAchievements(u) {
+    var host = $('#adminAchievementList');
+    if (!host) return;
+    if (!u) { host.innerHTML = ''; return; }
+    var owned = ownedAchievementKeys(u);
+    var busy = state.achievementBusy;
+    host.innerHTML = ACHIEVEMENTS.map(function (a) {
+      var has = !!owned[a.key];
+      return '<div class="admin-achievement-row' + (has ? ' is-owned' : '') + '">' +
+        '<span class="admin-achievement-title">' + titleHtml(a.title, a.style) + '</span>' +
+        (has
+          ? '<span class="admin-ach-state">✓ Granted</span><button type="button" class="btn btn-ghost btn-sm" data-admin-ach="' + esc(a.key) + '" data-grant="0"' + (busy ? ' disabled' : '') + '>Revoke</button>'
+          : '<button type="button" class="btn btn-outline btn-sm" data-admin-ach="' + esc(a.key) + '" data-grant="1"' + (busy ? ' disabled' : '') + '>Grant</button>') +
+      '</div>';
+    }).join('');
+  }
+  async function grantAchievement(key, granted) {
+    if (!state.client || !state.selected || state.achievementBusy) return;
+    var meta = ACHIEVEMENTS.filter(function (a) { return a.key === key; })[0];
+    if (!meta) return;
+    state.achievementBusy = true;
+    showEditError('');
+    renderAdminAchievements(state.selected);
+    try {
+      var res = await rpc('api_admin_grant_achievement', {
+        p_user_id: state.selected.user_id,
+        p_key: key,
+        p_granted: !!granted
+      });
+      if (!res || !res.ok) throw new Error('The server did not confirm the change.');
+      state.selected.owned_titles = Array.isArray(res.owned_titles) ? res.owned_titles : state.selected.owned_titles;
+      state.selected.titles = Array.isArray(res.titles) ? res.titles : state.selected.titles;
+      if (Array.isArray(res.display_titles) || res.display_titles === null) state.selected.display_titles = res.display_titles;
+      state.results = state.results.map(function (r) {
+        return r.user_id === state.selected.user_id ? Object.assign({}, r, state.selected) : r;
+      });
+      renderResults();
+      $('#adminEditName').innerHTML = esc(state.selected.display_name || 'Unnamed') + titleBadgeFor(state.selected);
+      renderAdminAchievements(state.selected);
+      if (granted) {
+        showNote(res.already_had ? meta.title + ' was already granted.' : 'Granted ' + meta.title + ' to ' + (state.selected.display_name || 'player') + '.');
+      } else {
+        showNote('Revoked ' + meta.title + ' from ' + (state.selected.display_name || 'player') + '.');
+      }
+    } catch (e) {
+      console.error('Admin grant achievement failed', e);
+      showEditError(formatError(e) + (isMissingFunction(e) ? ' — Run migration 0016_admin_grant_achievements.sql first.' : ''));
+    } finally {
+      state.achievementBusy = false;
+      renderAdminAchievements(state.selected);
+    }
+  }
 
   function populateMaskSelect() {
     var sel = $('#editAvatarMask');
@@ -214,6 +294,7 @@
     $('#editTitleStyle').value = u.title_style || 'founder';
     $('#editSkinUrl').value = u.avatar_skin_url || '';
     $('#editFrameUrl').value = u.avatar_frame_url || '';
+    renderAdminAchievements(u);
     showEditError('');
     showNote('');
     renderPreview();
@@ -347,10 +428,20 @@
       meta.push('<span>' + esc(players + (players === 1 ? ' player' : ' players') + ' · ' + matches + (matches === 1 ? ' active match' : ' active matches')) + '</span>');
       var actions = '';
       if (live) {
-        actions = '<div class="admin-room-actions">' +
-          '<button type="button" class="btn btn-primary btn-sm admin-room-join" data-room-join="' + esc(r.code || '') + '">Join room</button>' +
-          '<button type="button" class="btn btn-danger-soft btn-sm admin-room-end" data-room-end="' + esc(r.id) + '"' + (ending ? ' disabled' : '') + '>' + (ending ? 'Ending…' : 'End room') + '</button>' +
-        '</div>';
+        if (state.confirmEndRoomId === r.id && !ending) {
+          actions = '<div class="admin-room-confirm">' +
+            '<span class="admin-room-confirm-text">End this room now? Active matches will be voided and players sent home.</span>' +
+            '<div class="admin-room-actions">' +
+              '<button type="button" class="btn btn-danger btn-sm" data-room-end-confirm="' + esc(r.id) + '">Yes, end room</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-room-end-cancel="' + esc(r.id) + '">Cancel</button>' +
+            '</div>' +
+          '</div>';
+        } else {
+          actions = '<div class="admin-room-actions">' +
+            '<button type="button" class="btn btn-primary btn-sm admin-room-join" data-room-join="' + esc(r.code || '') + '">Join room</button>' +
+            '<button type="button" class="btn btn-danger-soft btn-sm admin-room-end" data-room-end="' + esc(r.id) + '"' + (ending ? ' disabled' : '') + '>' + (ending ? 'Ending…' : 'End room') + '</button>' +
+          '</div>';
+        }
       }
       var tags = (tagsHtml(r) || '') + extraTags.map(function (t) {
         return '<span class="tag tag-flag">' + esc(t) + '</span>';
@@ -377,6 +468,7 @@
     var refreshBtn = $('#adminRoomsRefreshBtn');
     if (searchBtn) { searchBtn.disabled = true; searchBtn.textContent = 'Searching…'; }
     if (refreshBtn) refreshBtn.disabled = true;
+    showRoomsError('');
     setRoomsMeta('Loading rooms…');
     try {
       var rows = await rpc('api_admin_list_rooms', { p_query: q, p_status: status, p_limit: 100 });
@@ -390,7 +482,8 @@
       console.error('Admin rooms load failed', e);
       state.rooms = [];
       renderRooms();
-      setRoomsMeta('Rooms failed to load: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''), true);
+      showRoomsError('Rooms failed to load: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''));
+      setRoomsMeta('Rooms failed to load.', true);
     } finally {
       state.roomsLoading = false;
       if (searchBtn) { searchBtn.disabled = false; searchBtn.textContent = 'Search'; }
@@ -398,19 +491,30 @@
     }
   }
 
+  function askEndRoom(sessionId) {
+    if (!sessionId || state.endingRoomId) return;
+    showRoomsError('');
+    state.confirmEndRoomId = sessionId;
+    renderRooms();
+  }
+  function cancelEndRoom() {
+    state.confirmEndRoomId = null;
+    renderRooms();
+  }
   async function endRoom(sessionId) {
     if (!state.client || !sessionId || state.endingRoomId) return;
-    var room = state.rooms.filter(function (r) { return r.id === sessionId; })[0];
-    var label = room ? '“' + (room.name || room.code || 'this room') + '”' : 'this room';
-    if (!window.confirm('End ' + label + ' now? Active matches will be voided and players will be sent back to the home screen.')) return;
+    state.confirmEndRoomId = null;
+    showRoomsError('');
     state.endingRoomId = sessionId;
     renderRooms();
     try {
-      await rpc('api_admin_end_session', { p_session_id: sessionId, p_reason: 'Closed by admin' });
+      var res = await rpc('api_admin_end_session', { p_session_id: sessionId, p_reason: 'Closed by admin' });
+      if (!res || !res.ok) throw new Error('The server did not confirm the room was ended.');
       await loadRooms();
     } catch (e) {
       console.error('Admin end room failed', e);
-      setRoomsMeta('Could not end room: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''), true);
+      showRoomsError('Could not end room: ' + formatError(e) + (isMissingFunction(e) ? ' — Run migration 0014_titles_achievements.sql first.' : ''));
+      setRoomsMeta('Could not end room.', true);
     } finally {
       state.endingRoomId = null;
       renderRooms();
@@ -452,8 +556,18 @@
     if (roomsHost) roomsHost.addEventListener('click', function (ev) {
       var joinBtn = ev.target.closest ? ev.target.closest('[data-room-join]') : null;
       if (joinBtn && roomsHost.contains(joinBtn)) { joinRoom(joinBtn.getAttribute('data-room-join')); return; }
+      var confirmBtn = ev.target.closest ? ev.target.closest('[data-room-end-confirm]') : null;
+      if (confirmBtn && roomsHost.contains(confirmBtn)) { endRoom(confirmBtn.getAttribute('data-room-end-confirm')); return; }
+      var cancelBtn = ev.target.closest ? ev.target.closest('[data-room-end-cancel]') : null;
+      if (cancelBtn && roomsHost.contains(cancelBtn)) { cancelEndRoom(); return; }
       var endBtn = ev.target.closest ? ev.target.closest('[data-room-end]') : null;
-      if (endBtn && roomsHost.contains(endBtn)) endRoom(endBtn.getAttribute('data-room-end'));
+      if (endBtn && roomsHost.contains(endBtn)) askEndRoom(endBtn.getAttribute('data-room-end'));
+    });
+    var achHost = $('#adminAchievementList');
+    if (achHost) achHost.addEventListener('click', function (ev) {
+      var btn = ev.target.closest ? ev.target.closest('[data-admin-ach]') : null;
+      if (!btn || !achHost.contains(btn) || btn.disabled) return;
+      grantAchievement(btn.getAttribute('data-admin-ach'), btn.getAttribute('data-grant') === '1');
     });
   }
 

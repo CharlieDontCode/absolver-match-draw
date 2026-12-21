@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Admin · Match Draw</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261220o">
-  <link rel="stylesheet" href="admin.css?v=20261220o">
+  <link rel="stylesheet" href="styles.css?v=20261220p">
+  <link rel="stylesheet" href="admin.css?v=20261220p">
 </head>
 <body class="admin-body">
   <header class="topbar" id="topbar">
@@ -142,6 +142,12 @@
               </label>
             </div>
 
+            <div class="field" id="adminAchievementsField">
+              <span class="field-label">Grant achievements <em>adds the title immediately</em></span>
+              <div id="adminAchievementList" class="admin-achievement-list"></div>
+              <small class="field-help">Admins can grant or revoke any achievement title here. Players still choose which titles to display in their profile.</small>
+            </div>
+
             <label class="field" for="editSkinUrl">
               <span class="field-label">Avatar skin image URL <em>optional</em></span>
               <input id="editSkinUrl" type="text" maxlength="500" placeholder="https://… or assets/…" spellcheck="false">
@@ -184,15 +190,16 @@
           <button type="submit" class="btn btn-primary btn-sm" id="adminRoomsSearchBtn">Search</button>
         </form>
         <p class="admin-hint" id="adminRoomsMeta">Loading rooms…</p>
+        <p class="form-error" id="adminRoomsError" role="alert" hidden></p>
         <div id="adminRooms" class="admin-rooms"></div>
       </section>
     </section>
   </main>
 
-  <script src="config.js?v=20261220o"></script>
-  <script src="masks.js?v=20261220o"></script>
-  <script src="vendor/supabase.js?v=20261220o"></script>
-  <script src="activity-bridge.js?v=20261220o"></script>
-  <script src="admin.js?v=20261220o"></script>
+  <script src="config.js?v=20261220p"></script>
+  <script src="masks.js?v=20261220p"></script>
+  <script src="vendor/supabase.js?v=20261220p"></script>
+  <script src="activity-bridge.js?v=20261220p"></script>
+  <script src="admin.js?v=20261220p"></script>
 </body>
 </html>
