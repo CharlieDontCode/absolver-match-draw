@@ -385,7 +385,7 @@
       var liveCount = state.rooms.filter(function (r) { return r.status === 'live'; }).length;
       var endedCount = state.rooms.length - liveCount;
       var scope = (q || status !== 'all') ? state.rooms.length + ' room' + (state.rooms.length === 1 ? '' : 's') + ' shown' : liveCount + ' live · ' + endedCount + ' ended';
-      setRoomsMeta(scope + ' · empty rooms a week old are ended automatically');
+      setRoomsMeta(scope + ' · empty rooms a week old end automatically, all rooms after 20 days');
     } catch (e) {
       console.error('Admin rooms load failed', e);
       state.rooms = [];

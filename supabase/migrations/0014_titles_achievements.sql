@@ -1046,6 +1046,8 @@ begin
 end;
 $$;
 
+-- Rooms empty for over 7 days end to save space; any live room older than 20 days ends even if occupied.
+-- Both use the same end reason: 'Room ended automatically to save space'.
 create or replace function public.end_stale_sessions(p_older_than interval default interval '7 days')
 returns integer
 language plpgsql
@@ -1060,11 +1062,16 @@ begin
   for v_sess in
     select id from public.sessions s
      where s.status = 'live'
-       and s.created_at < now() - p_older_than
-       and not exists (
-         select 1 from public.session_players sp
-          where sp.session_id = s.id
-            and sp.state in ('pool', 'ready', 'break', 'matched')
+       and (
+         s.created_at < now() - interval '20 days'
+         or (
+           s.created_at < now() - p_older_than
+           and not exists (
+             select 1 from public.session_players sp
+              where sp.session_id = s.id
+                and sp.state in ('pool', 'ready', 'break', 'matched')
+           )
+         )
        )
      order by s.created_at
      for update skip locked
