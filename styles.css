@@ -1073,7 +1073,7 @@ body.is-activity-compact .station-copy{max-width:none}
 
 /* Founder title fit + readability */
 .player-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1;vertical-align:middle;margin-left:2px}
-.title-style-founder{font-size:1em;line-height:.9;padding:0 .05em 0 0;background:linear-gradient(100deg,#3a0d4f 0%,#6a1d78 26%,#b23b9e 52%,#f06fb1 78%,#ff9ecb 100%);background-size:220% 100%}
+.title-style-founder{font-size:1em;line-height:.9;padding:0 .05em 0 0;background-image:linear-gradient(100deg,#3a0d4f 0%,#6a1d78 26%,#b23b9e 52%,#f06fb1 78%,#ff9ecb 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .host-strip .player-title.title-style-founder{font-size:1.05em;padding:0 .05em 0 0}
 .admin-preview .player-title,.admin-result-name .player-title{font-size:.95em}
 .admin-edit-title h2 .player-title{font-size:.85em}

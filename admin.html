@@ -4,26 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1e1a16">
+  <meta name="referrer" content="no-referrer">
   <title>Admin · Match Draw</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261220k">
-  <link rel="stylesheet" href="admin.css?v=20261220k">
+  <link rel="stylesheet" href="styles.css?v=20261220l">
+  <link rel="stylesheet" href="admin.css?v=20261220l">
 </head>
 <body class="admin-body">
   <header class="topbar" id="topbar">
     <div class="topbar-inner">
-      <a class="brand" id="brandBtn" href="./" aria-label="Back to Match Draw">
+      <a class="brand" id="brandBtn" href="./" rel="noreferrer" aria-label="Back to Match Draw">
         <img class="brand-logo" src="assets/logo.png" alt="">
         <span class="brand-text"><span class="brand-name">DRAW A MATCH!</span><span class="brand-sub">Absolver community matchmaking</span></span>
       </a>
       <div class="topbar-right">
         <span class="admin-who" id="adminWho"></span>
-        <a class="btn btn-outline btn-sm admin-back" href="./">Back to Match Draw</a>
+        <a class="btn btn-olight btn-sm admin-back" href="./" rel="noreferrer">Back to Match Draw</a>
       </div>
     </div>
   </header>
 
   <main id="main" class="admin-main">
+    <section id="adminLoading" class="card admin-gate admin-loading" role="status" aria-live="polite">
+      <p class="eyebrow-small">Admin</p>
+      <h1>Checking admin access…</h1>
+      <p class="admin-gate-text">Signing in through Discord…</p>
+    </section>
+
     <section id="adminGate" class="card admin-gate" hidden>
       <p class="eyebrow-small">Admin</p>
       <h1>Admins only</h1>
@@ -154,10 +161,10 @@
     </section>
   </main>
 
-  <script src="config.js?v=20261220k"></script>
-  <script src="masks.js?v=20261220k"></script>
-  <script src="vendor/supabase.js?v=20261220k"></script>
-  <script src="activity-bridge.js?v=20261220k"></script>
-  <script src="admin.js?v=20261220k"></script>
+  <script src="config.js?v=20261220l"></script>
+  <script src="masks.js?v=20261220l"></script>
+  <script src="vendor/supabase.js?v=20261220l"></script>
+  <script src="activity-bridge.js?v=20261220l"></script>
+  <script src="admin.js?v=20261220l"></script>
 </body>
 </html>

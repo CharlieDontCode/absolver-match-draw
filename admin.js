@@ -97,12 +97,18 @@
     return res.data;
   }
 
+  function hideLoading() {
+    var loading = $('#adminLoading');
+    if (loading) loading.hidden = true;
+  }
   function showGate(message) {
+    hideLoading();
     $('#adminGate').hidden = false;
     $('#adminApp').hidden = true;
     $('#adminGateText').textContent = message;
   }
   function showAdminApp() {
+    hideLoading();
     $('#adminGate').hidden = true;
     $('#adminApp').hidden = false;
   }
@@ -315,12 +321,22 @@
       return;
     }
     var activity;
+    var timeoutId = null;
     try {
-      activity = await window.MATCH_DRAW_ACTIVITY_READY;
+      activity = await Promise.race([
+        Promise.resolve(window.MATCH_DRAW_ACTIVITY_READY),
+        new Promise(function (_, reject) {
+          timeoutId = setTimeout(function () {
+            reject(new Error('Sign-in timed out. Close and reopen the Activity, then try again.'));
+          }, 15000);
+        })
+      ]);
     } catch (e) {
       console.error('Activity auth failed', e);
       showGate('Discord Activity sign-in failed: ' + formatError(e));
       return;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
     if (!activity || !activity.active || !activity.tokenHash) {
       showGate('Admin access is only available inside the Draw A Match! Discord Activity. Open the Activity from Discord and use the Admin link there.');
@@ -353,6 +369,13 @@
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  function startBoot() {
+    boot().catch(function (e) {
+      console.error('Admin boot failed', e);
+      showGate('Admin page failed to start: ' + formatError(e));
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startBoot);
+  else startBoot();
 })();
