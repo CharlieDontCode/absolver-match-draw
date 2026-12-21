@@ -306,12 +306,12 @@
     { key: 'overlord', title: 'OVERLORD', style: 'overlord', description: 'Won 99 REDUX matches against worthy rivals. Inspired by CHRL1E.' },
     { key: 'fold', title: 'Legend of the Fold', style: 'fold', description: 'Hosted 99 VANILLA rooms. Inspired by Alex Shakura.' },
     { key: 'sixtyseven', title: '67', style: 'sixtyseven', description: 'Typed 67 in one room’s chat, 67 times.' },
-    { key: 'disciple', title: 'Grand Disciple', style: 'disciple', mystery: true, description: 'Invoke a forbidden spell.', condition: 'Type "Grand Disciple" in a chat room 3 times.' },
-    { key: 'lag', title: 'LAG', style: 'lag', mystery: true, description: '"my f*cking internut!"', condition: 'Complete 5 cross-region matches.' },
-    { key: 'prospect', title: 'Lost Prospect', style: 'prospect', mystery: true, description: 'Lost in the Fold.', condition: 'Go inactive for a month and come back to play a match. You must have Discord connected.' },
     { key: 'friendly', title: 'Friendly', style: 'friendly', description: 'Declare your Steam friend code.' },
     { key: 'noob', title: 'NOOB', style: 'noob', description: 'Lose 10 times in a row against worthy opponents.' },
-    { key: 'smile', title: ':)', style: 'smile', description: 'Join a room of 5 people.' }
+    { key: 'smile', title: ':)', style: 'smile', description: 'Join a room of 5 people.' },
+    { key: 'disciple', title: 'Grand Disciple', style: 'disciple', mystery: true, description: 'Invoke a forbidden spell.', condition: 'Type "Grand Disciple" in a chat room 3 times.' },
+    { key: 'lag', title: 'LAG', style: 'lag', mystery: true, description: '"my f*cking internut!"', condition: 'Complete 5 cross-region matches.' },
+    { key: 'prospect', title: 'Lost Prospect', style: 'prospect', mystery: true, description: 'Lost in the Fold.', condition: 'Go inactive for a month and come back to play a match. You must have Discord connected.' }
   ];
   function achievementInfo(key) {
     for (var i = 0; i < ACHIEVEMENTS.length; i++) {
